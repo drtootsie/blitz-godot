@@ -73,7 +73,7 @@ class PlayDiagram extends Control:
 					draw_line(p0, p0 + Vector2(0.0, 12.0), Color8(148, 163, 184), 1.6)
 				draw_circle(p0, 3.2, accent)
 
-enum Phase { PRE_SNAP, LIVE_PLAY, PLAY_OVER, MATCH_OVER }
+enum Phase { PRE_SNAP, LIVE_PLAY, PLAY_OVER, MATCH_OVER, FG_KICK, PAT_CHOICE }
 
 var phase: Phase = Phase.PRE_SNAP
 var is_player_offense: bool = true
@@ -113,6 +113,23 @@ var _spin_burst_timer: float = 0.0
 var _swat_timer: float = 0.0
 var _hurdle_timer: float = 0.0
 var _shove_timer: float = 0.0
+var _play_flipped: bool = false
+var _pending_pat: bool = false
+var _is_two_pt_attempt: bool = false
+var _fg_is_pat: bool = false
+var _fg_cursor: float = 0.0
+var _fg_dir: float = 1.0
+var _fg_flying: bool = false
+var _fg_flight_t: float = 0.0
+var _fg_good: bool = false
+var _fg_start_pos: Vector3 = Vector3.ZERO
+var _fg_end_pos: Vector3 = Vector3.ZERO
+var _fg_panel: PanelContainer
+var _fg_bar: ProgressBar
+var _fg_label: Label
+var _pat_panel: PanelContainer
+var _pat_kick_btn: Button
+var _pat_two_btn: Button
 var _celebrating_td: bool = false
 var _jumbotron_flash_timer: float = 0.0
 var _fd_flash_timer: float = 0.0
@@ -193,10 +210,12 @@ var _badge_labels: Array[Label] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_flip_input()
 	_arch_spec = BlitzData.get_archetype(GameState.selected_archetype)
 	_opp_spec = GameState.get_current_opponent()
 	_build_3d_stadium()
 	_build_ball_and_badges()
+	_build_kick_and_pat_ui()
 	end_panel.visible = false
 	pause_panel.visible = false
 	end_button.pressed.connect(_on_end_continue)
@@ -207,9 +226,92 @@ func _ready() -> void:
 	)
 	_setup_play()
 
+func _ensure_flip_input() -> void:
+	if InputMap.has_action("action_flip"):
+		return
+	InputMap.add_action("action_flip")
+	for k in [KEY_Q, KEY_E]:
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		InputMap.action_add_event("action_flip", ev)
+	for b in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		var jev := InputEventJoypadButton.new()
+		jev.button_index = b
+		InputMap.action_add_event("action_flip", jev)
+
+func _rumble(weak: float, strong: float, duration: float) -> void:
+	for pad_id in Input.get_connected_joypads():
+		Input.start_joy_vibration(pad_id, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
+
+func _build_kick_and_pat_ui() -> void:
+	var hud := get_node("HUD")
+	_fg_panel = PanelContainer.new()
+	_fg_panel.visible = false
+	_fg_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_fg_panel.offset_left = -220.0
+	_fg_panel.offset_top = -170.0
+	_fg_panel.offset_right = 220.0
+	_fg_panel.offset_bottom = -60.0
+	var fg_box := VBoxContainer.new()
+	fg_box.add_theme_constant_override("separation", 8)
+	_fg_label = Label.new()
+	_fg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fg_label.text = "FIELD GOAL KICK! PRESS [A] IN THE CENTER!"
+	_fg_bar = ProgressBar.new()
+	_fg_bar.custom_minimum_size = Vector2(380, 24)
+	_fg_bar.max_value = 100.0
+	_fg_bar.show_percentage = false
+	fg_box.add_child(_fg_label)
+	fg_box.add_child(_fg_bar)
+	_fg_panel.add_child(fg_box)
+	hud.add_child(_fg_panel)
+
+	_pat_panel = PanelContainer.new()
+	_pat_panel.visible = false
+	_pat_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_pat_panel.offset_left = -210.0
+	_pat_panel.offset_top = -80.0
+	_pat_panel.offset_right = 210.0
+	_pat_panel.offset_bottom = 80.0
+	var pat_box := VBoxContainer.new()
+	pat_box.add_theme_constant_override("separation", 10)
+	var pat_title := Label.new()
+	pat_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pat_title.text = "EXTRA POINT CHOICE"
+	pat_box.add_child(pat_title)
+	_pat_kick_btn = Button.new()
+	_pat_kick_btn.text = "[A] PAT KICK (+1 PT)"
+	_pat_kick_btn.pressed.connect(func() -> void:
+		_pat_panel.visible = false
+		los_yard = 85.0
+		_start_fg_kick(true)
+	)
+	_pat_two_btn = Button.new()
+	_pat_two_btn.text = "[B] 2-PT BLITZ (+2 PTS)"
+	_pat_two_btn.pressed.connect(func() -> void:
+		_pat_panel.visible = false
+		is_player_offense = true
+		_is_two_pt_attempt = true
+		los_yard = 95.0
+		down = 1
+		first_down_yard = 100.0
+		_setup_play()
+	)
+	pat_box.add_child(_pat_kick_btn)
+	pat_box.add_child(_pat_two_btn)
+	_pat_panel.add_child(pat_box)
+	hud.add_child(_pat_panel)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("action_pause") and phase != Phase.MATCH_OVER:
 		_toggle_pause()
+	elif phase == Phase.FG_KICK and not _fg_flying and (event.is_action_pressed("action_pass") or event.is_action_pressed("action_juke") or event.is_action_pressed("action_signature")):
+		_lock_fg_kick()
+	elif phase == Phase.PRE_SNAP and is_player_offense and event.is_action_pressed("action_flip"):
+		_play_flipped = not _play_flipped
+		_update_route_preview(_preview_play_id)
+		AudioManager.play_ui_move()
+		_show_callout("PLAY FLIPPED!" if _play_flipped else "STANDARD SET!")
 	elif phase == Phase.PRE_SNAP and is_player_offense and down == 4 and event.is_action_pressed("action_signature"):
 		_attempt_field_goal()
 	elif phase == Phase.PRE_SNAP and event.is_action_pressed("action_switch") and play_buttons_box.get_child_count() > 0:
@@ -223,15 +325,61 @@ func _unhandled_input(event: InputEvent) -> void:
 func _attempt_field_goal() -> void:
 	if phase != Phase.PRE_SNAP or not is_player_offense or down != 4:
 		return
+	_start_fg_kick(false)
+
+func _start_fg_kick(is_pat: bool) -> void:
 	playbook_panel.visible = false
-	if los_yard >= 40.0:
-		player_score += 3
-		AudioManager.play_touchdown()
-		_flash_jumbotron(Color8(250, 204, 21))
-		_flip_possession("FIELD GOAL GOOD! +3 PTS")
-	else:
-		AudioManager.play_whistle()
-		_flip_possession("FIELD GOAL SHORT! TURNOVER!")
+	phase = Phase.FG_KICK
+	_fg_is_pat = is_pat
+	_fg_cursor = 0.0
+	_fg_dir = 1.0
+	_fg_flying = false
+	_fg_flight_t = 0.0
+	_fg_panel.visible = true
+	_fg_label.text = ("PAT KICK (+1)! PRESS [A] NEAR 50%!" if is_pat else "FIELD GOAL (+3)! PRESS [A] NEAR 50%!")
+	_show_callout("PAT KICK!" if is_pat else "FIELD GOAL!")
+
+func _lock_fg_kick() -> void:
+	_fg_flying = true
+	_fg_flight_t = 0.0
+	_fg_panel.visible = false
+	var acc := absf(_fg_cursor - 0.5) * 2.0
+	var sweet := 0.58 if GameState.has_relic(BlitzData.RelicId.GIANT_GOALPOSTS) else 0.42
+	_fg_good = acc <= sweet and los_yard >= 38.0
+	_fg_start_pos = Vector3(0.0, 0.5, _yard_to_z(los_yard))
+	var wide_x := (_fg_cursor - 0.5) * (10.0 if _fg_good else 26.0)
+	_fg_end_pos = Vector3(wide_x, 7.5, -104.0)
+	AudioManager.play_pass()
+	_rumble(0.4, 0.65, 0.16)
+
+func _step_fg_kick(delta: float) -> void:
+	if not _fg_flying:
+		_fg_cursor += _fg_dir * delta * 2.2
+		if _fg_cursor >= 1.0:
+			_fg_cursor = 1.0
+			_fg_dir = -1.0
+		elif _fg_cursor <= 0.0:
+			_fg_cursor = 0.0
+			_fg_dir = 1.0
+		_fg_bar.value = _fg_cursor * 100.0
+		return
+	_fg_flight_t += delta / 1.05
+	var t := clampf(_fg_flight_t, 0.0, 1.0)
+	var pos := _fg_start_pos.lerp(_fg_end_pos, t)
+	pos.y += sin(t * PI) * 10.5
+	ball["pos"] = pos
+	if t >= 1.0:
+		if _fg_good:
+			var pts := 1 if _fg_is_pat else 3
+			player_score += pts
+			AudioManager.play_touchdown()
+			AudioManager.play_crowd_roar()
+			_flash_jumbotron(Color8(250, 204, 21))
+			_rumble(0.6, 0.9, 0.28)
+			_flip_possession("PAT GOOD! +1 PT" if _fg_is_pat else "FIELD GOAL GOOD! +3 PTS")
+		else:
+			AudioManager.play_whistle()
+			_flip_possession("NO GOOD! WIDE!" if los_yard >= 38.0 else "FIELD GOAL SHORT! TURNOVER!")
 
 func _toggle_pause() -> void:
 	var paused := not get_tree().paused
@@ -746,7 +894,8 @@ func _update_route_preview(play_id: int) -> void:
 		var pts: Array[Vector3] = [Vector3(offense[idx]["spawn"].x, 0.10, offense[idx]["spawn"].z)]
 		for wp in wps:
 			var v: Vector2 = wp
-			var pt := _clamp_to_field(offense[idx]["spawn"] + Vector3(v.x, 0.0, -v.y))
+			var flip_x := -v.x if _play_flipped else v.x
+			var pt := _clamp_to_field(offense[idx]["spawn"] + Vector3(flip_x, 0.0, -v.y))
 			pt.y = 0.10
 			pts.append(pt)
 		for s in range(pts.size() - 1):
@@ -858,6 +1007,8 @@ func _process(delta: float) -> void:
 		_step_live_play(delta)
 	elif phase == Phase.PLAY_OVER:
 		_step_post_whistle(delta)
+	elif phase == Phase.FG_KICK:
+		_step_fg_kick(delta)
 
 	_sync_visuals(delta)
 	_update_hud()
@@ -1030,6 +1181,7 @@ func _step_post_whistle(delta: float) -> void:
 				shake_trauma = 0.90
 				_flash_screen(Color8(239, 68, 68))
 				AudioManager.play_tackle()
+				_rumble(0.80, 0.95, 0.28)
 				if _late_hit_combo >= 3:
 					_show_callout("DOGPILE x%d! UNSTOPPABLE!" % _late_hit_combo)
 				elif _late_hit_combo == 2:
@@ -1038,7 +1190,13 @@ func _step_post_whistle(delta: float) -> void:
 					_show_callout("LATE HIT! NO FLAGS ALLOWED!")
 
 	if phase_delay <= 0.0:
-		_setup_play()
+		if _pending_pat:
+			_pending_pat = false
+			phase = Phase.PAT_CHOICE
+			_pat_panel.visible = true
+			_pat_kick_btn.grab_focus()
+		else:
+			_setup_play()
 
 func _step_live_play(delta: float) -> void:
 	play_timer += delta
@@ -1220,6 +1378,7 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 						_spawn_impact_burst(sd["pos"], Color8(250, 204, 21), 18, true)
 						shake_trauma = maxf(shake_trauma, 0.45)
 						AudioManager.play_tackle()
+						_rumble(0.45, 0.70, 0.18)
 						_show_callout("STIFF ARM!")
 					else:
 						_hurdle_timer = 0.38
@@ -1693,7 +1852,8 @@ func _get_waypoint_route_dir(play_id: int, player_dict: Dictionary, idx: int, z_
 		return Vector3(cos(play_timer * 2.4 + float(idx) * 1.9), 0.0, z_dir * 0.35).normalized()
 	var wp: Vector2 = wps[wp_idx]
 	var spawn: Vector3 = player_dict["spawn"]
-	var target := _clamp_to_field(spawn + Vector3(wp.x, 0.0, wp.y * z_dir))
+	var flip_x := -wp.x if (is_player_offense and _play_flipped) else wp.x
+	var target := _clamp_to_field(spawn + Vector3(flip_x, 0.0, wp.y * z_dir))
 	var to_target := target - Vector3(player_dict["pos"].x, 0.0, player_dict["pos"].z)
 	if to_target.length() <= 1.6:
 		player_dict["wp_idx"] = wp_idx + 1
@@ -1814,6 +1974,7 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 	_camera_fov_punch = 5.5 if big_hit else 2.5
 	_crowd_excitement = 0.95 if big_hit else 0.8
 	AudioManager.play_tackle()
+	_rumble(0.85 if big_hit else 0.55, 1.0 if big_hit else 0.80, 0.32 if big_hit else 0.22)
 
 	var c_idx: int = int(ball["carrier_idx"])
 	if c_idx < offense.size():
@@ -1871,6 +2032,8 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 			_end_play("TACKLED! %s (B: LATE HIT!)" % gain_tag)
 
 func _flip_possession(msg: String) -> void:
+	_is_two_pt_attempt = false
+	_play_flipped = false
 	is_player_offense = not is_player_offense
 	down = 1
 	los_yard = 20.0
@@ -1900,7 +2063,14 @@ func _score_touchdown(for_player: bool) -> void:
 	_spawn_impact_burst(td_pos + Vector3(-5.0, 2.5, 0.0), _arch_spec["color"], 28, true)
 	_spawn_impact_burst(td_pos + Vector3(5.0, 2.5, 0.0), Color8(248, 250, 252), 28, true)
 	AudioManager.play_touchdown()
-	var pts := 10 if (for_player and GameState.has_duo(BlitzData.DuoRelicId.PINBALL_FORTRESS)) else 7
+	_rumble(0.65, 0.95, 0.36)
+	if for_player and _is_two_pt_attempt:
+		_is_two_pt_attempt = false
+		player_score += 2
+		_flash_screen(Color8(250, 204, 21))
+		_flip_possession("2-PT CONVERSION GOOD! +2 PTS")
+		return
+	var pts := 9 if (for_player and GameState.has_duo(BlitzData.DuoRelicId.PINBALL_FORTRESS)) else (6 if for_player else 7)
 	if for_player and GameState.has_relic(BlitzData.RelicId.GIANT_GOALPOSTS) and not GameState.has_duo(BlitzData.DuoRelicId.PINBALL_FORTRESS):
 		pts += 2
 	if for_player and GameState.active_curse == BlitzData.CurseId.BLOOD_PACT:
@@ -1926,10 +2096,22 @@ func _score_touchdown(for_player: bool) -> void:
 		_finish_match()
 	else:
 		_flash_screen(Color8(250, 204, 21))
+		if for_player:
+			_pending_pat = true
 		var td_tag := "TOUCHDOWN DIVE! +%d PTS" % pts if (for_player and is_diving_offense and juke_timer > 0.0) else "TOUCHDOWN! +%d PTS" % pts
 		_end_play(td_tag)
 
 func _end_play(msg: String) -> void:
+	if _is_two_pt_attempt and is_player_offense:
+		_is_two_pt_attempt = false
+		is_player_offense = false
+		down = 1
+		los_yard = 20.0
+		first_down_yard = 50.0
+		phase = Phase.PLAY_OVER
+		phase_delay = 2.1
+		_show_callout("2-PT FAILED! TURNOVER!")
+		return
 	phase = Phase.PLAY_OVER
 	phase_delay = 2.35
 	_show_callout(msg)
