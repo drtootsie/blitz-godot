@@ -1,6 +1,6 @@
 # Blitz-Godot: Retrospective & Next-Session Polish Plan
 
-**Status:** Passes 1–3 complete (`37/37` tests passing in `tests/test_runner.gd`; `blitz3d_v3_demo.mp4` and `blitz3d_v4_demo.mp4` visually verified under `GL Compatibility`).
+**Status:** Passes 1–5 complete (`68/68` tests passing in `tests/test_runner.gd`; `blitz_godot_tv.apk` + `blitz_godot.pck` exported and verified under `GL Compatibility`).
 
 ---
 
@@ -22,6 +22,13 @@
 ### Pass 3 — Jumbotron, Shockwaves, Dives & On-Fire
 - **3D Jumbotron:** North-endzone scoreboard (`_jumbotron_label`) updating live with score, quarter, clock, and `ON FIRE!`.
 - **Shockwaves & Dives:** Added expanding shockwave rings on tackles/fumbles/blasts/late hits, Turbo+`B` `"AIRBORNE DIVE!"`, `B`-in-air `"DIVING CATCH!"` (`1.45x` catch radius), yardage callouts (`+X YDS! FIRST DOWN!`, `SACKED!`), multi-target post-whistle late hits, and On-Fire ember trail.
+
+### Pass 4 — Full *NFL Blitz* Controls, Kicking, PAT/2-Pt & Haptics (AI-DLC)
+- **Ball-Carrier & Defense Face-Button Moves:** Added `Y` **HURDLE!** / Turbo+`Y` **STIFF ARM!** on offense, ball-in-air WR steering (`45%` blend), and `A` **POWER SHOVE!** on defense (`1.30x` tackle radius + guaranteed `big_hit`).
+- **Controller Rumble (`_rumble`):** Wired `Input.start_joy_vibration` across tackles, sacks, fumbles, late hits, stiff arms, kicks, and touchdowns.
+- **Interactive 3D Field Goal & PAT/2-Pt Choice:** Added `Phase.FG_KICK` oscillating kick meter (`[A]` lock + 3D parabolic flight through the uprights) and `Phase.PAT_CHOICE` (`[A] PAT KICK +1` / `[B] 2-PT BLITZ +2` from the 5-yard line).
+- **Playbook Flip (`action_flip`):** Added `LB`/`RB` (`Q`/`E`) pre-snap route mirroring in both 3D route previews and live route execution.
+- **Git & Packaging:** Initialized `main` git repos for both `blitz-godot` and `blitz-retro-bowl`, installed Godot 4.8 export templates + Android `build-tools/36.1.0` & `cmdline-tools/latest`, and built `build/android/blitz_godot_tv.apk` + `build/portmaster/blitz_godot.pck`.
 
 ---
 

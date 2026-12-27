@@ -153,6 +153,9 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	match_node.los_yard = 55.0
 	var pre_fg_score: int = match_node.player_score
 	match_node._attempt_field_goal()
+	match_node._fg_cursor = 0.50
+	match_node._lock_fg_kick()
+	match_node._step_fg_kick(1.2)
 	assert_eq(match_node.player_score, pre_fg_score + 3, "4th-down FG awards +3 pts")
 	assert_eq(match_node.is_player_offense, false, "4th-down FG flips possession")
 
@@ -202,6 +205,30 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	match_node._setup_play()
 	assert_eq(match_node._hurdle_timer, 0.0, "hurdle timer resets on _setup_play")
 	assert_eq(match_node._shove_timer, 0.0, "shove timer resets on _setup_play")
+
+	# Pass 4: Flip play, interactive FG kick meter, PAT/2-pt choice, and rumble
+	assert_eq(InputMap.has_action("action_flip"), true, "action_flip InputMap action registered")
+	match_node._play_flipped = true
+	match_node._update_route_preview(BlitzData.OffensePlayId.DA_BOMB)
+	assert_eq(match_node._play_flipped, true, "playbook flip toggles cleanly")
+
+	match_node.los_yard = 65.0
+	match_node.down = 4
+	match_node.phase = match_node.Phase.PRE_SNAP
+	match_node.is_player_offense = true
+	match_node._attempt_field_goal()
+	assert_eq(match_node.phase, match_node.Phase.FG_KICK, "4th down FG enters FG_KICK meter phase")
+	match_node._fg_cursor = 0.50
+	match_node._lock_fg_kick()
+	assert_eq(match_node._fg_good, true, "centered kick lock is good")
+	var pre_kick_score: int = match_node.player_score
+	match_node._step_fg_kick(1.2)
+	assert_eq(match_node.player_score, pre_kick_score + 3, "good FG awards +3 pts")
+
+	match_node._is_two_pt_attempt = true
+	match_node._score_touchdown(true)
+	assert_eq(match_node.player_score, pre_kick_score + 5, "2-pt conversion awards +2 pts")
+	match_node._rumble(0.5, 0.8, 0.1)
 
 	match_node.queue_free()
 	return true
