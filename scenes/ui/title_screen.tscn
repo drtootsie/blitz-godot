@@ -1,0 +1,84 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/title_screen.gd" id="1_title"]
+
+[node name="TitleScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_title")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.0588235, 0.0901961, 0.164706, 1)
+
+[node name="CenterBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -360.0
+offset_top = -220.0
+offset_right = 360.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="CenterBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
+theme_override_font_sizes/font_size = 64
+text = "BLITZ GODOT"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="CenterBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 1)
+theme_override_font_sizes/font_size = 22
+text = "5V5 ARCADE FOOTBALL ROGUELITE  •  NO FLAGS ALLOWED"
+horizontal_alignment = 1
+
+[node name="StatsLabel" type="Label" parent="CenterBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.580392, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 18
+text = "TROPHY TOKENS: 0   |   RUNS WON: 0   |   TOTAL TDS: 0"
+horizontal_alignment = 1
+
+[node name="Spacer" type="Control" parent="CenterBox"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+
+[node name="PlayButton" type="Button" parent="CenterBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 64)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 26
+text = "START TOURNAMENT RUN  [A / ENTER]"
+
+[node name="QuitButton" type="Button" parent="CenterBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 20
+text = "QUIT"
+
+[node name="ControlsHint" type="Label" parent="CenterBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.580392, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 15
+text = "XBOX BLUETOOTH & GOOGLE TV D-PAD READY  |  A: PASS/SNAP  B: JUKE  X: SIGNATURE  RT: TURBO"
+horizontal_alignment = 1

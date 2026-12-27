@@ -1,0 +1,207 @@
+extends SceneTree
+
+var passed: int = 0
+var failed: int = 0
+
+func _initialize() -> void:
+	await process_frame
+	for t: String in [
+		"test_data_tables",
+		"test_duo_relic_synergy",
+		"test_bracket_generation",
+		"test_scenes_load_and_instantiate",
+		"test_match_offense_defense_and_fumble",
+		"test_pass_arc_tackle_knockback_and_stadium",
+		"test_controls_defense_big_hit_and_polish",
+	]:
+		if call(t) != true:
+			failed += 1
+			push_error("FAIL %s: did not complete cleanly" % t)
+	print("Results: %d passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+
+func assert_eq(actual, expected, label: String) -> void:
+	if actual == expected:
+		passed += 1
+	else:
+		failed += 1
+		push_error("FAIL %s: expected %s, got %s" % [label, str(expected), str(actual)])
+
+func test_data_tables() -> bool:
+	assert_eq(BlitzData.ARCHETYPES.size(), 6, "6 archetypes")
+	assert_eq(BlitzData.TEAMS.size(), 9, "9 teams")
+	assert_eq(BlitzData.RELICS.size(), 6, "6 relics")
+	assert_eq(BlitzData.DUO_RELICS.size(), 3, "3 duo relics")
+	assert_eq(BlitzData.OFFENSE_PLAYS.size(), 8, "8 offense plays")
+	assert_eq(BlitzData.DEFENSE_PLAYS.size(), 6, "6 defense plays")
+	return true
+
+func test_duo_relic_synergy() -> bool:
+	var gs := root.get_node_or_null("GameState")
+	assert_eq(gs != null, true, "GameState autoload present")
+	gs.start_new_run(BlitzData.ArchetypeId.SPEEDSTER)
+	gs.add_relic(BlitzData.RelicId.EXPLOSIVE_TACKLES)
+	assert_eq(gs.active_duos.size(), 0, "no duo yet")
+	gs.add_relic(BlitzData.RelicId.MAGNETIC_BALL)
+	assert_eq(gs.has_duo(BlitzData.DuoRelicId.SHOCKWAVE_BLITZ), true, "Shockwave Blitz unlocked")
+	return true
+
+func test_bracket_generation() -> bool:
+	var gs := root.get_node_or_null("GameState")
+	gs.start_new_run(BlitzData.ArchetypeId.ENFORCER)
+	assert_eq(gs.bracket_teams.size(), 4, "4-round bracket")
+	var boss := BlitzData.get_team(gs.bracket_teams[3])
+	assert_eq(bool(boss["is_boss"]), true, "round 4 is boss")
+	return true
+
+func test_scenes_load_and_instantiate() -> bool:
+	for path: String in [
+		"res://scenes/main.tscn",
+		"res://scenes/ui/title_screen.tscn",
+		"res://scenes/ui/draft_screen.tscn",
+		"res://scenes/ui/bracket_screen.tscn",
+		"res://scenes/ui/relic_draft_screen.tscn",
+		"res://scenes/ui/curse_pact_screen.tscn",
+		"res://scenes/match/match_scene.tscn",
+	]:
+		var packed := load(path) as PackedScene
+		assert_eq(packed != null, true, "load %s" % path)
+		if packed != null:
+			var inst := packed.instantiate()
+			assert_eq(inst != null, true, "instantiate %s" % path)
+			if inst != null:
+				inst.free()
+	return true
+
+func test_match_offense_defense_and_fumble() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+	assert_eq(match_node.is_player_offense, true, "starts on offense")
+	match_node._flip_possession("TURNOVER")
+	assert_eq(match_node.is_player_offense, false, "flipped to defense")
+	assert_eq(match_node.down, 1, "down reset to 1")
+	match_node._trigger_fumble(Vector3(0.0, 0.0, -40.0))
+	assert_eq(bool(match_node.ball["loose"]), true, "fumble sets loose ball")
+	match_node._register_big_play("CAUGHT!")
+	match_node._register_big_play("CAUGHT!")
+	match_node._register_big_play("CAUGHT!")
+	assert_eq(match_node.on_fire_timer > 0.0, true, "3 big plays ignite On Fire")
+	match_node.queue_free()
+	return true
+
+func test_pass_arc_tackle_knockback_and_stadium() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+	assert_eq(match_node._crowd_multimesh.multimesh.instance_count > 100, true, "stadium crowd populated")
+	match_node._snap_ball()
+	match_node._step_live_play(0.25)
+	assert_eq(match_node.offense[1]["vel"].length() > 0.5, true, "WR1 moves on snap")
+	assert_eq(match_node.defense[2]["vel"].length() > 0.5, true, "CB covers on snap")
+	match_node._throw_pass(1)
+	assert_eq(bool(match_node.ball["in_air"]), true, "pass in air")
+	match_node._sync_visuals(0.016)
+	assert_eq(match_node._pass_arc_mesh.visible, true, "pass arc visible in flight")
+	assert_eq(match_node._pass_target_ring.visible, true, "pass target ring visible in flight")
+	match_node.ball["in_air"] = false
+	match_node._handle_tackle(match_node.defense[0])
+	assert_eq(float(match_node.offense[0]["knockback_timer"]) > 0.0, true, "tackle applies carrier knockback")
+	match_node.queue_free()
+	return true
+
+func test_controls_defense_big_hit_and_polish() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+	# Camera-relative movement: offense vs defense
+	match_node.is_player_offense = true
+	assert_eq(match_node._get_camera_move_3d(Vector2(1.0, -1.0)), Vector3(1.0, 0.0, -1.0), "offense move maps screen-right/up to +X/-Z")
+	match_node.is_player_offense = false
+	assert_eq(match_node._get_camera_move_3d(Vector2(1.0, -1.0)), Vector3(-1.0, 0.0, 1.0), "defense move maps screen-right/up to -X/+Z")
+
+	# Velocity-based pass lead
+	match_node.is_player_offense = true
+	match_node._setup_play()
+	match_node.offense[1]["vel"] = Vector3(20.0, 0.0, -10.0)
+	match_node._throw_pass(1)
+	assert_eq(float(match_node.ball["end_pos"].x) > float(match_node.offense[1]["pos"].x), true, "pass leads laterally along WR velocity")
+
+	# Big-hit dive tackle + sack callout on defense
+	match_node._flip_possession("TEST")
+	match_node._setup_play()
+	match_node._snap_ball()
+	match_node.ball["in_air"] = false
+	match_node.ball["pos"] = match_node.offense[0]["pos"] + Vector3(0.0, 1.3, -3.0)
+	match_node._handle_tackle(match_node.defense[0], true)
+	assert_eq("CRUSHED!" in match_node.callout_label.text, true, "big hit shows CRUSHED!")
+	assert_eq("SACK!" in match_node.callout_label.text, true, "behind-LOS big hit shows SACK!")
+
+	# Color-coded callouts
+	assert_eq(match_node._get_callout_color("TOUCHDOWN! +7 PTS"), Color8(250, 204, 21), "TD callout is gold")
+	assert_eq(match_node._get_callout_color("SACK! CRUSHED!"), Color8(248, 113, 113), "Sack/Crushed callout is red")
+	assert_eq(match_node._get_callout_color("SPIN JUKE!"), Color8(56, 189, 248), "Spin callout is cyan")
+
+	# AudioManager methods exist
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null and am.has_method("play_tackle_crunch") and am.has_method("play_crowd_roar") and am.has_method("play_fumble_stinger") and am.has_method("play_on_fire") and am.has_method("play_swat"), true, "AudioManager upgraded cues present")
+
+	# 4th-down field goal + Box Score + 2P InputMap
+	match_node.is_player_offense = true
+	match_node.phase = match_node.Phase.PRE_SNAP
+	match_node.down = 4
+	match_node.los_yard = 55.0
+	var pre_fg_score: int = match_node.player_score
+	match_node._attempt_field_goal()
+	assert_eq(match_node.player_score, pre_fg_score + 3, "4th-down FG awards +3 pts")
+	assert_eq(match_node.is_player_offense, false, "4th-down FG flips possession")
+
+	match_node.match_pass_yds = 75
+	match_node.match_sacks = 2
+	match_node._finish_match()
+	assert_eq("PASS YDS: 75" in match_node.end_label.text and "SACKS: 2" in match_node.end_label.text, true, "Box score displays match stats")
+	assert_eq(InputMap.has_action("p2_pass") and InputMap.has_action("p2_move_left"), true, "2P InputMap actions registered")
+
+	# 3D Pre-snap route preview + Lateral + Overtime + Bouncing fumble
+	match_node.is_player_offense = true
+	match_node._setup_play()
+	assert_eq(match_node._route_preview_mesh.visible, true, "3D route preview visible pre-snap")
+	match_node._snap_ball()
+	assert_eq(match_node._route_preview_mesh.visible, false, "3D route preview hides on snap")
+
+	match_node.ball["carrier_idx"] = 1
+	match_node.ball["in_air"] = false
+	match_node._throw_lateral()
+	assert_eq(bool(match_node.ball["in_air"]) and match_node.callout_label.text == "LATERAL!", true, "lateral pitches ball in air")
+
+	match_node._trigger_fumble(Vector3(0.0, 0.0, -30.0))
+	var pre_fumble_pos: Vector3 = match_node.ball["pos"]
+	match_node._step_ball_flight_and_fumble(0.05)
+	assert_eq(match_node.ball["pos"] != pre_fumble_pos, true, "fumble ball bounces with velocity")
+
+	match_node.quarter = 4
+	match_node.player_score = 7
+	match_node.cpu_score = 7
+	match_node._advance_quarter()
+	assert_eq(match_node.quarter, 5, "tied Q4 enters Overtime Q5")
+
+	# Dive TD + camera crunch zoom
+	match_node.quarter = 1
+	match_node.is_diving_offense = true
+	match_node.juke_timer = 0.25
+	match_node._score_touchdown(true)
+	assert_eq("TOUCHDOWN DIVE!" in match_node.callout_label.text, true, "diving TD shows TOUCHDOWN DIVE!")
+	assert_eq(match_node._camera_fov_punch > 0.0, true, "TD triggers camera crunch zoom")
+
+	# Hurdle / Stiff-Arm / Power Shove timers & callout colors
+	assert_eq(match_node._get_callout_color("HURDLE!"), Color8(56, 189, 248), "HURDLE! callout is cyan")
+	assert_eq(match_node._get_callout_color("STIFF ARM!"), Color8(56, 189, 248), "STIFF ARM! callout is cyan")
+	assert_eq(match_node._get_callout_color("POWER SHOVE!"), Color8(248, 113, 113), "POWER SHOVE! callout is red")
+	match_node._hurdle_timer = 0.25
+	match_node._shove_timer = 0.20
+	match_node._setup_play()
+	assert_eq(match_node._hurdle_timer, 0.0, "hurdle timer resets on _setup_play")
+	assert_eq(match_node._shove_timer, 0.0, "shove timer resets on _setup_play")
+
+	match_node.queue_free()
+	return true
