@@ -2307,9 +2307,28 @@ func _sync_visuals(delta: float) -> void:
 				1.4 + sin(t * PI) * peak,
 				lerpf(start_p.z, end_pos.z, t)
 			)
-			var hw := 0.38 * (1.0 - 0.45 * (float(s) / float(segs)))
+			var hw := 0.44 * (1.0 - 0.40 * (float(s) / float(segs)))
 			_pass_arc_imm.surface_add_vertex(pt + Vector3(-hw, 0.0, 0.0))
 			_pass_arc_imm.surface_add_vertex(pt + Vector3(hw, 0.0, 0.0))
+		_pass_arc_imm.surface_end()
+		# Vertical fin + drop-beacon to turf target for unmistakable 3D depth
+		_pass_arc_imm.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for s in range(segs + 1):
+			var t := lerpf(cur_frac, 1.0, float(s) / float(segs))
+			var pt := Vector3(
+				lerpf(start_p.x, end_pos.x, t),
+				1.4 + sin(t * PI) * peak,
+				lerpf(start_p.z, end_pos.z, t)
+			)
+			var vh := 0.34 * (1.0 - 0.40 * (float(s) / float(segs)))
+			_pass_arc_imm.surface_add_vertex(pt + Vector3(0.0, -vh, 0.0))
+			_pass_arc_imm.surface_add_vertex(pt + Vector3(0.0, vh, 0.0))
+		_pass_arc_imm.surface_end()
+		_pass_arc_imm.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x - 0.14, 0.06, bpos.z))
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x + 0.14, 0.06, bpos.z))
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x - 0.08, bpos.y, bpos.z))
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x + 0.08, bpos.y, bpos.z))
 		_pass_arc_imm.surface_end()
 
 	# Animate stadium crowd

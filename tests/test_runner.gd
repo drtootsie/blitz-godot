@@ -230,5 +230,12 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	assert_eq(match_node.player_score, pre_kick_score + 5, "2-pt conversion awards +2 pts")
 	match_node._rumble(0.5, 0.8, 0.1)
 
+	# Pass 5: 3D cross-ribbon pass arc + drop-beacon surfaces
+	match_node._setup_play()
+	match_node._snap_ball()
+	match_node._throw_pass(1)
+	match_node._sync_visuals(0.016)
+	assert_eq(match_node._pass_arc_imm.get_surface_count(), 3, "pass arc renders 3 surfaces (ribbon + vertical fin + drop-beacon)")
+
 	match_node.queue_free()
 	return true
