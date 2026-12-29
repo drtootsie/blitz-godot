@@ -19,4 +19,6 @@ jobs:
           chmod +x /usr/local/bin/godot4
           rm godot.zip
       - name: Run headless tests
-        run: godot4 --headless --path . --script res://tests/test_runner.gd
+        run: |
+          godot4 --headless --path . --import --quit
+          godot4 --headless --path . --script res://tests/test_runner.gd
