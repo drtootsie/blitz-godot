@@ -22,6 +22,8 @@ var _pad_mat: StandardMaterial3D
 var _base_team_col: Color = Color8(56, 189, 248)
 var _flash_timer: float = 0.0
 var _was_stunned: bool = false
+var _was_diving: bool = false
+var _was_celebrating: bool = false
 var _tumble_angle: float = 0.0
 
 func _ready() -> void:
@@ -165,9 +167,14 @@ func set_helmet_visible(vis: bool) -> void:
 	_helmet.visible = vis
 	_facemask.visible = vis
 
+func trigger_squash(s: Vector3) -> void:
+	_ensure_built()
+	_body_pivot.scale = s
+
 func trigger_hit_flash() -> void:
 	_ensure_built()
 	_flash_timer = 0.20
+	_body_pivot.scale = Vector3(1.22, 0.80, 1.22)
 	_jersey_mat.emission_enabled = true
 	_jersey_mat.emission = Color(1.0, 0.92, 0.65)
 	_jersey_mat.emission_energy_multiplier = 2.4
@@ -189,6 +196,10 @@ func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinni
 		if _flash_timer <= 0.0:
 			_jersey_mat.emission_enabled = false
 			_pad_mat.emission_enabled = false
+
+	if delta > 0.0:
+		var scale_t := 1.0 - exp(-14.0 * delta)
+		_body_pivot.scale = _body_pivot.scale.lerp(Vector3.ONE, scale_t)
 
 	var flat_vel := Vector3(vel.x, 0.0, vel.z)
 	var spd := flat_vel.length()
@@ -217,6 +228,9 @@ func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinni
 	_was_stunned = false
 
 	if diving:
+		if not _was_diving:
+			_was_diving = true
+			_body_pivot.scale = Vector3(0.84, 1.24, 0.84)
 		_body_pivot.position.y = 0.85
 		_body_pivot.rotation = Vector3(-1.18, _facing_yaw, 0.0)
 		_left_arm.rotation.x = -2.4
@@ -224,8 +238,12 @@ func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinni
 		_left_leg.rotation.x = 0.45
 		_right_leg.rotation.x = 0.45
 		return
+	_was_diving = false
 
 	if celebrating:
+		if not _was_celebrating:
+			_was_celebrating = true
+			_body_pivot.scale = Vector3(0.88, 1.20, 0.88)
 		_body_pivot.position.y = 0.95 + absf(sin(Time.get_ticks_msec() * 0.016)) * 0.45
 		_body_pivot.rotation = Vector3(0.0, _facing_yaw, 0.0)
 		_left_arm.rotation.x = -2.85
@@ -233,6 +251,7 @@ func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinni
 		_left_leg.rotation.x = 0.0
 		_right_leg.rotation.x = 0.0
 		return
+	_was_celebrating = false
 
 	if spinning:
 		_facing_yaw += delta * 22.0

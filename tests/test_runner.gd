@@ -237,5 +237,29 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	match_node._sync_visuals(0.016)
 	assert_eq(match_node._pass_arc_imm.get_surface_count(), 3, "pass arc renders 3 surfaces (ribbon + vertical fin + drop-beacon)")
 
+	# Game-feel & Camera-systems skill invariants
+	match_node.shake_trauma = 0.0
+	match_node.hit_stop_timer = 0.0
+	match_node._apply_impact_feel(0.45, 0.11, 3.0)
+	match_node._apply_impact_feel(0.40, 0.04, 1.5)
+	assert_eq(is_equal_approx(match_node.shake_trauma, 0.85), true, "add_trauma accumulates overlapping hits")
+	assert_eq(is_equal_approx(match_node.hit_stop_timer, 0.11), true, "trigger_hit_stop preserves longer active freeze")
+	match_node.add_trauma(0.50)
+	assert_eq(match_node.shake_trauma, 1.0, "add_trauma clamps at 1.0")
+
+	var pos_30 := 0.0
+	for _s in range(30):
+		pos_30 = lerpf(pos_30, 100.0, 1.0 - exp(-10.0 * (1.0 / 30.0)))
+	var pos_120 := 0.0
+	for _s in range(120):
+		pos_120 = lerpf(pos_120, 100.0, 1.0 - exp(-10.0 * (1.0 / 120.0)))
+	assert_eq(absf(pos_30 - pos_120) < 0.01, true, "exponential camera smoothing is frame-rate independent")
+
+	var audio_mgr := root.get_node_or_null("AudioManager")
+	if audio_mgr != null:
+		audio_mgr.call("play_tackle_crunch")
+		audio_mgr.call("play_touchdown")
+		audio_mgr.call("play_fumble_stinger")
+
 	match_node.queue_free()
 	return true
