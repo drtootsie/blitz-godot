@@ -1,9 +1,9 @@
 extends Node3D
 
 # 3D Field coordinates:
-# X: -22.0 (left sideline) to +22.0 (right sideline)
+# X: -27.0 (left sideline) to +27.0 (right sideline)
 # Z: 0.0 (own goal line) to -100.0 (opponent goal line); endzones at +10 and -110.
-const FIELD_HALF_W := 22.0
+const FIELD_HALF_W := 27.0
 const YARD_SCALE := 0.036 # Converts 2D px/s (~350) to 3D yards/s (~12.6 yds/s -> authentic NFL Blitz/Street pace)
 const RADIUS_SCALE := 0.075 # Preserves 3D tackle & catch collision radii
 const PLAYER_RIG_SCENE := preload("res://scenes/match/player_rig.tscn")
@@ -638,10 +638,20 @@ func _build_ball_and_badges() -> void:
 
 	for i in range(3):
 		var lbl := Label.new()
-		lbl.add_theme_font_size_override("font_size", 20)
+		lbl.add_theme_font_size_override("font_size", 22)
 		lbl.add_theme_color_override("font_color", Color8(250, 204, 21))
-		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-		lbl.add_theme_constant_override("outline_size", 4)
+		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+		lbl.add_theme_constant_override("outline_size", 5)
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = Color(0.05, 0.08, 0.14, 0.88)
+		pill.border_color = Color(1.0, 1.0, 1.0, 0.30)
+		pill.set_border_width_all(2)
+		pill.set_corner_radius_all(6)
+		pill.content_margin_left = 8.0
+		pill.content_margin_right = 8.0
+		pill.content_margin_top = 2.0
+		pill.content_margin_bottom = 2.0
+		lbl.add_theme_stylebox_override("normal", pill)
 		lbl.visible = false
 		receiver_overlay.add_child(lbl)
 		_badge_labels.append(lbl)
