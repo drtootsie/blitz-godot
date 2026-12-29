@@ -99,6 +99,10 @@ var juke_timer: float = 0.0
 var is_diving_offense: bool = false
 var dive_vel: Vector3 = Vector3.ZERO
 var shake_trauma: float = 0.0
+var shake_strength: float = 1.0
+var reduce_flashing: bool = false
+var _cam_base_pos: Vector3 = Vector3.ZERO
+var _cam_base_init: bool = false
 var play_timer: float = 0.0
 var phase_delay: float = 0.0
 var hit_stop_timer: float = 0.0
@@ -1177,8 +1181,7 @@ func _step_post_whistle(delta: float) -> void:
 				match_late_hits += 1
 				GameState.total_late_hits += 1
 				GameState.save_meta()
-				hit_stop_timer = 0.09
-				shake_trauma = 0.90
+				_apply_impact_feel(0.90, 0.09)
 				_flash_screen(Color8(239, 68, 68))
 				AudioManager.play_tackle()
 				_rumble(0.80, 0.95, 0.28)
@@ -1239,7 +1242,7 @@ func _step_live_play(delta: float) -> void:
 		if gamebreaker >= 100.0:
 			gamebreaker = 0.0
 			gamebreaker_active = 6.0
-			shake_trauma = 0.7
+			add_trauma(0.70)
 			AudioManager.play_touchdown()
 			_show_callout("GAMEBREAKER ACTIVATED!")
 		elif sig_cooldown <= 0.0:
@@ -1248,7 +1251,7 @@ func _step_live_play(delta: float) -> void:
 				cd *= 0.65
 			sig_cooldown = cd
 			sig_timer = float(_arch_spec["signature_duration"])
-			shake_trauma = 0.55
+			add_trauma(0.55)
 			_show_callout(String(_arch_spec["signature_name"]) + "!")
 			if int(_arch_spec["id"]) == BlitzData.ArchetypeId.ENFORCER or int(_arch_spec["id"]) == BlitzData.ArchetypeId.IRON_LEGEND:
 				var origin: Vector3 = offense[int(ball["carrier_idx"])]["pos"] if is_player_offense else defense[user_def_idx]["pos"]
@@ -1945,16 +1948,14 @@ func _trigger_fumble(at_pos: Vector3) -> void:
 	_spawn_impact_burst(at_pos, Color8(250, 204, 21), 34, true)
 	_spawn_shockwave_ring(at_pos, Color8(250, 204, 21))
 	_crowd_excitement = 1.0
-	hit_stop_timer = 0.09
-	shake_trauma = 0.85
+	_apply_impact_feel(0.85, 0.09)
 	_flash_jumbotron(Color8(239, 68, 68))
 	AudioManager.play_tackle()
 	AudioManager.play_fumble_stinger()
 	_show_callout("FUMBLE! LOOSE BALL!")
 
 func _blast_group(group: Array[Dictionary], origin: Vector3, radius: float) -> void:
-	hit_stop_timer = 0.06
-	shake_trauma = 0.75
+	_apply_impact_feel(0.75, 0.06)
 	_spawn_impact_burst(origin, Color8(250, 204, 21), 30, true)
 	_spawn_shockwave_ring(origin, Color8(250, 204, 21))
 	AudioManager.play_tackle()
@@ -1969,9 +1970,7 @@ func _blast_group(group: Array[Dictionary], origin: Vector3, radius: float) -> v
 			p["node"].call("trigger_hit_flash")
 
 func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
-	hit_stop_timer = 0.11 if big_hit else 0.08
-	shake_trauma = 0.95 if big_hit else 0.75
-	_camera_fov_punch = 5.5 if big_hit else 2.5
+	_apply_impact_feel(0.95 if big_hit else 0.75, 0.11 if big_hit else 0.08, 5.5 if big_hit else 2.5)
 	_crowd_excitement = 0.95 if big_hit else 0.8
 	AudioManager.play_tackle()
 	_rumble(0.85 if big_hit else 0.55, 1.0 if big_hit else 0.80, 0.32 if big_hit else 0.22)
@@ -2183,8 +2182,20 @@ func _clamp_to_field(pos: Vector3) -> Vector3:
 		clampf(pos.z, -108.0, 8.0)
 	)
 
+func add_trauma(amount: float) -> void:
+	shake_trauma = minf(shake_trauma + maxf(0.0, amount), 1.0)
+
+func trigger_hit_stop(duration: float) -> void:
+	hit_stop_timer = maxf(hit_stop_timer, maxf(0.0, duration))
+
+func _apply_impact_feel(trauma_amount: float, hit_stop_dur: float, fov_punch: float = 0.0) -> void:
+	add_trauma(trauma_amount)
+	trigger_hit_stop(hit_stop_dur)
+	if fov_punch > 0.0:
+		_camera_fov_punch = maxf(_camera_fov_punch, fov_punch)
+
 func _flash_screen(col: Color) -> void:
-	if _screen_flash_rect == null:
+	if _screen_flash_rect == null or reduce_flashing:
 		return
 	_screen_flash_timer = 0.25
 	_screen_flash_rect.color = Color(col.r, col.g, col.b, 0.24)
@@ -2307,9 +2318,28 @@ func _sync_visuals(delta: float) -> void:
 				1.4 + sin(t * PI) * peak,
 				lerpf(start_p.z, end_pos.z, t)
 			)
-			var hw := 0.38 * (1.0 - 0.45 * (float(s) / float(segs)))
+			var hw := 0.44 * (1.0 - 0.40 * (float(s) / float(segs)))
 			_pass_arc_imm.surface_add_vertex(pt + Vector3(-hw, 0.0, 0.0))
 			_pass_arc_imm.surface_add_vertex(pt + Vector3(hw, 0.0, 0.0))
+		_pass_arc_imm.surface_end()
+		# Vertical fin + drop-beacon to turf target for unmistakable 3D depth
+		_pass_arc_imm.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for s in range(segs + 1):
+			var t := lerpf(cur_frac, 1.0, float(s) / float(segs))
+			var pt := Vector3(
+				lerpf(start_p.x, end_pos.x, t),
+				1.4 + sin(t * PI) * peak,
+				lerpf(start_p.z, end_pos.z, t)
+			)
+			var vh := 0.34 * (1.0 - 0.40 * (float(s) / float(segs)))
+			_pass_arc_imm.surface_add_vertex(pt + Vector3(0.0, -vh, 0.0))
+			_pass_arc_imm.surface_add_vertex(pt + Vector3(0.0, vh, 0.0))
+		_pass_arc_imm.surface_end()
+		_pass_arc_imm.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x - 0.14, 0.06, bpos.z))
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x + 0.14, 0.06, bpos.z))
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x - 0.08, bpos.y, bpos.z))
+		_pass_arc_imm.surface_add_vertex(Vector3(bpos.x + 0.08, bpos.y, bpos.z))
 		_pass_arc_imm.surface_end()
 
 	# Animate stadium crowd
@@ -2338,11 +2368,19 @@ func _sync_visuals(delta: float) -> void:
 	var target_cam := focus + cam_offset
 	if is_player_offense:
 		target_cam.z = minf(target_cam.z, 8.2)
+	if not _cam_base_init:
+		_cam_base_pos = target_cam
+		_cam_base_init = true
+	elif delta > 0.0:
+		var cam_t := 1.0 - exp(-10.0 * delta)
+		var fov_t := 1.0 - exp(-8.8 * delta)
+		_cam_base_pos = _cam_base_pos.lerp(target_cam, cam_t)
+		camera.fov = lerpf(camera.fov, target_fov - _camera_fov_punch, fov_t)
+	var shake_offset := Vector3.ZERO
 	if shake_trauma > 0.0:
-		var mag := shake_trauma * shake_trauma * 1.1
-		target_cam += Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
-	camera.fov = lerpf(camera.fov, target_fov - _camera_fov_punch, 0.14)
-	camera.position = camera.position.lerp(target_cam, 0.16)
+		var mag := shake_trauma * shake_trauma * 1.1 * shake_strength
+		shake_offset = Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
+	camera.position = _cam_base_pos + shake_offset
 	camera.look_at(focus + Vector3(0, 0, -10.0 if is_player_offense else 10.0), Vector3.UP)
 
 	# Project WR [A]/[Y]/[B] icon badges to screen (color-coded by openness + off-screen edge arrows)
