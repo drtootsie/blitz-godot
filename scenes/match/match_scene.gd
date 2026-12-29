@@ -4,7 +4,8 @@ extends Node3D
 # X: -22.0 (left sideline) to +22.0 (right sideline)
 # Z: 0.0 (own goal line) to -100.0 (opponent goal line); endzones at +10 and -110.
 const FIELD_HALF_W := 22.0
-const YARD_SCALE := 0.075 # Converts 2D px/s (~350) to 3D yards/s (~26 yds/s -> snappy arcade pace)
+const YARD_SCALE := 0.036 # Converts 2D px/s (~350) to 3D yards/s (~12.6 yds/s -> authentic NFL Blitz/Street pace)
+const RADIUS_SCALE := 0.075 # Preserves 3D tackle & catch collision radii
 const PLAYER_RIG_SCENE := preload("res://scenes/match/player_rig.tscn")
 
 class PlayDiagram extends Control:
@@ -1464,7 +1465,7 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 	var def_speed: float = float(_opp_spec["defense_speed"]) * YARD_SCALE
 	if GameState.active_curse == BlitzData.CurseId.BLOOD_PACT:
 		def_speed *= 1.35
-	var def_tackle_r: float = float(_opp_spec["tackle_radius"]) * YARD_SCALE
+	var def_tackle_r: float = float(_opp_spec["tackle_radius"]) * RADIUS_SCALE
 	var ball_flat: Vector3 = Vector3(ball["pos"].x, 0.0, ball["pos"].z)
 	var play_open: bool = bool(ball["in_air"]) or bool(ball["loose"]) or c_idx != 0 or qb_past_los
 	var pursuit_target: Vector3 = Vector3(ball["end_pos"].x, 0.0, ball["end_pos"].z) if bool(ball["in_air"]) else ball_flat
@@ -1700,7 +1701,7 @@ func _step_player_defense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 		var is_user_dive := (i == user_def_idx and juke_timer > 0.0)
 		var is_user_shove := (i == user_def_idx and _shove_timer > 0.0)
 		var is_big_hit := is_user_dive or is_user_shove or (i == user_def_idx and using_turbo)
-		var tr: float = float(_arch_spec["tackle_radius"]) * YARD_SCALE * (1.42 if is_user_dive else (1.30 if is_user_shove else 1.0))
+		var tr: float = float(_arch_spec["tackle_radius"]) * RADIUS_SCALE * (1.42 if is_user_dive else (1.30 if is_user_shove else 1.0))
 		if not bool(ball["in_air"]) and not bool(ball["loose"]) and d["pos"].distance_to(target_pos) <= tr:
 			if is_user_dive and randf() < 0.35:
 				_trigger_fumble(target_pos)
@@ -1774,7 +1775,7 @@ func _step_ball_flight_and_fumble(delta: float) -> void:
 	ball["vel"] = bvel
 
 	var b_flat := Vector3(bpos.x, 0.0, bpos.z)
-	var catch_r: float = float(_arch_spec["catch_radius"]) * YARD_SCALE if is_player_offense else 2.5
+	var catch_r: float = float(_arch_spec["catch_radius"]) * RADIUS_SCALE if is_player_offense else 2.5
 	if is_player_offense and GameState.has_relic(BlitzData.RelicId.MAGNETIC_BALL):
 		catch_r *= 1.65
 	if is_player_offense and (on_fire_timer > 0.0 or GameState.has_relic(BlitzData.RelicId.PERMANENT_ON_FIRE)):
@@ -1898,7 +1899,7 @@ func _throw_pass(target_idx: int) -> void:
 	_pass_origin_yard = _z_to_yard(ball["pos"].z)
 	ball["end_pos"] = to_flat
 	ball["flight_t"] = 0.0
-	ball["flight_dur"] = maxf(0.28, dist / pass_spd)
+	ball["flight_dur"] = maxf(0.55, dist / maxf(18.0, pass_spd))
 	ball["vel"] = (to_flat - from_flat).normalized() * pass_spd
 	_show_callout("PASS AWAY!")
 
