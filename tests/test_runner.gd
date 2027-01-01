@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_full_pause_menu",
 		"test_title_options_controls_and_difficulty",
 		"test_unlockable_secret_teams_and_jersey_colors",
 		"test_post_match_box_score_and_mvp",
@@ -297,6 +298,32 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_full_pause_menu() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	assert_eq(match_node.restart_button != null and match_node.controls_button != null and match_node.rumble_button != null and match_node.quit_run_button != null, true, "full pause menu buttons present")
+	match_node._toggle_pause()
+	assert_eq(match_node.get_tree().paused, true, "pause activates tree pause")
+	assert_eq(match_node.pause_panel.visible, true, "pause panel visible")
+	match_node._show_pause_controls(true)
+	assert_eq(match_node.controls_sub_panel.visible and not match_node.pause_main_vbox.visible, true, "controls subpanel toggles on")
+	match_node._show_pause_controls(false)
+	assert_eq(not match_node.controls_sub_panel.visible and match_node.pause_main_vbox.visible, true, "controls subpanel toggles off")
+
+	var gs := root.get_node_or_null("GameState")
+	assert_eq(gs != null, true, "GameState autoload present for pause menu")
+	var orig_rumble: bool = gs.rumble_enabled
+	match_node._toggle_rumble()
+	assert_eq(gs.rumble_enabled, not orig_rumble, "rumble toggle flips GameState.rumble_enabled")
+	assert_eq(("OFF" in match_node.rumble_button.text) if not gs.rumble_enabled else ("ON" in match_node.rumble_button.text), true, "rumble button label reflects state")
+	gs.rumble_enabled = orig_rumble
+	match_node._toggle_pause()
+	assert_eq(match_node.get_tree().paused, false, "unpause clears tree pause")
 	match_node.queue_free()
 	return true
 
