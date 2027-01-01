@@ -888,6 +888,8 @@ func _setup_play() -> void:
 	_sync_visuals(0.0)
 	_update_route_preview(selected_off_play if is_player_offense else selected_def_play)
 	_update_hud()
+	if down == 4:
+		AudioManager.queue_announcer_callout("FOURTH DOWN!")
 
 func _update_route_preview(play_id: int) -> void:
 	if _route_preview_mesh == null or _route_preview_imm == null:
@@ -1834,6 +1836,7 @@ func _step_ball_flight_and_fumble(delta: float) -> void:
 					_flash_jumbotron(Color8(239, 68, 68))
 					AudioManager.play_turnover_stinger()
 					AudioManager.play_crowd_roar()
+					AudioManager.queue_announcer_callout("INTERCEPTED!", true)
 					_flip_possession("INTERCEPTED!")
 				else:
 					on_fire_streak = 0
@@ -2054,6 +2057,7 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 			else:
 				_end_play("TFL! %s (B: LATE HIT!)" % gain_tag)
 		elif big_hit and not is_player_offense:
+			AudioManager.queue_announcer_callout("BOOM!")
 			_end_play("CRUSHED! %s (B: LATE HIT!)" % gain_tag)
 		else:
 			_end_play("TACKLED! %s (B: LATE HIT!)" % gain_tag)
@@ -2074,6 +2078,7 @@ func _register_big_play(default_msg: String) -> void:
 		on_fire_timer = 12.0
 		on_fire_streak = 0
 		AudioManager.play_on_fire()
+		AudioManager.queue_announcer_callout("HE'S ON FIRE!", true)
 		_flash_jumbotron(Color8(249, 115, 22))
 		_show_callout("HE'S ON FIRE!")
 	else:
