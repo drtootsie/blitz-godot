@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_player_rig_blitz_visuals",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -279,5 +280,50 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_player_rig_blitz_visuals() -> bool:
+	var rig_scene := load("res://scenes/match/player_rig.tscn") as PackedScene
+	assert_eq(rig_scene != null, true, "player_rig.tscn loads")
+	var rig := rig_scene.instantiate()
+	root.add_child(rig)
+	rig.call("_ensure_built")
+
+	# Ground contact shadow
+	assert_eq(rig._shadow != null and rig._shadow.visible, true, "PlayerRig has visible ground contact shadow")
+
+	# Glossy helmet + stripe + multi-bar facemask
+	var h_mat := rig._helmet.material_override as StandardMaterial3D
+	assert_eq(h_mat != null and h_mat.metallic >= 0.2 and h_mat.roughness <= 0.3, true, "helmet has glossy metallic StandardMaterial3D")
+	assert_eq(rig._helmet_stripe != null, true, "helmet has center stripe")
+	assert_eq(rig._facemask != null and rig._facemask.get_child_count() >= 3, true, "facemask has multi-bar cage")
+
+	# Front/back jersey number Label3D + set_jersey_number()
+	assert_eq(rig._front_number_label != null and rig._back_number_label != null, true, "front/back jersey number Label3D present")
+	rig.call("set_jersey_number", 88)
+	assert_eq(rig._front_number_label.text, "88", "front jersey number updates to 88")
+	assert_eq(rig._back_number_label.text, "88", "back jersey number updates to 88")
+
+	# Stiff-arm & hurdle animation paths run cleanly
+	rig.call("trigger_stiff_arm")
+	rig.call("update_anim", 0.016, Vector3(0.0, 0.0, -10.0), false, false, false, false, false, true, false)
+	rig.call("update_anim", 0.016, Vector3(0.0, 0.0, -10.0), false, false, false, false, false, false, true)
+	rig.queue_free()
+
+	# Match scene assigns 10 distinct jersey numbers (1-99)
+	var match_packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := match_packed.instantiate()
+	root.add_child(match_node)
+	var seen_nums: Dictionary = {}
+	for p in match_node.offense:
+		var n: int = int(p.get("num", 0))
+		assert_eq(n >= 1 and n <= 99, true, "offense jersey number in 1..99")
+		seen_nums[n] = true
+	for d in match_node.defense:
+		var n: int = int(d.get("num", 0))
+		assert_eq(n >= 1 and n <= 99, true, "defense jersey number in 1..99")
+		seen_nums[n] = true
+	assert_eq(seen_nums.size(), 10, "all 10 players have distinct jersey numbers")
 	match_node.queue_free()
 	return true
