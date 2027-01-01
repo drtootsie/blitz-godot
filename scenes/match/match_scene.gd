@@ -136,6 +136,7 @@ var _pat_panel: PanelContainer
 var _pat_kick_btn: Button
 var _pat_two_btn: Button
 var _celebrating_td: bool = false
+var _first_down_pulsed_this_play: bool = false
 var _jumbotron_flash_timer: float = 0.0
 var _fd_flash_timer: float = 0.0
 var match_pass_yds: int = 0
@@ -830,6 +831,7 @@ func _setup_play() -> void:
 	explosive_used_this_play = false
 	is_diving_offense = false
 	_celebrating_td = false
+	_first_down_pulsed_this_play = false
 	_buffered_juke = 0.0
 	_buffered_pass = 0.0
 	_buffered_switch = 0.0
@@ -1589,6 +1591,10 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 			return
 
 	var td_yard := 90.0 if GameState.has_relic(BlitzData.RelicId.GIANT_GOALPOSTS) else 100.0
+	if not bool(ball["in_air"]) and not bool(ball["loose"]) and not _first_down_pulsed_this_play and _z_to_yard(ball["pos"].z) >= first_down_yard and first_down_yard < td_yard:
+		_first_down_pulsed_this_play = true
+		_pulse_first_down()
+		_flash_jumbotron(Color8(250, 204, 21))
 	if not bool(ball["in_air"]) and not bool(ball["loose"]) and _z_to_yard(ball["pos"].z) >= td_yard:
 		_score_touchdown(true)
 
@@ -2089,6 +2095,9 @@ func _flip_possession(msg: String) -> void:
 func _register_big_play(default_msg: String) -> void:
 	match_big_plays += 1
 	on_fire_streak += 1
+	if not _first_down_pulsed_this_play and _z_to_yard(ball["pos"].z) >= first_down_yard:
+		_first_down_pulsed_this_play = true
+		_pulse_first_down()
 	AudioManager.trigger_crowd_swell(0.45)
 	if on_fire_streak >= 3 and on_fire_timer <= 0.0:
 		on_fire_timer = 12.0
@@ -2098,7 +2107,50 @@ func _register_big_play(default_msg: String) -> void:
 		_flash_jumbotron(Color8(249, 115, 22))
 		_show_callout("HE'S ON FIRE!")
 	else:
+		_flash_jumbotron(Color8(56, 189, 248))
 		_show_callout(default_msg)
+
+func _spawn_td_fireworks(td_pos: Vector3) -> int:
+	var firework_cols: Array[Color] = [
+		Color8(250, 204, 21),
+		_arch_spec["color"],
+		Color8(56, 189, 248),
+		Color8(248, 250, 252),
+	]
+	var offsets: Array[Vector3] = [
+		Vector3(0.0, 1.8, 0.0),
+		Vector3(-6.5, 2.8, -2.0),
+		Vector3(6.5, 2.8, -2.0),
+		Vector3(0.0, 4.0, -4.0),
+	]
+	var spawned := 0
+	for i in range(firework_cols.size()):
+		var fw := CPUParticles3D.new()
+		fw.name = "TDFirework_%d" % i
+		fw.position = td_pos + offsets[i]
+		fw.emitting = true
+		fw.one_shot = true
+		fw.explosiveness = 0.92
+		fw.amount = 34
+		fw.lifetime = 0.95
+		fw.direction = Vector3(0.0, 1.0, 0.0)
+		fw.spread = 65.0
+		fw.initial_velocity_min = 9.0
+		fw.initial_velocity_max = 19.0
+		fw.gravity = Vector3(0.0, -14.0, 0.0)
+		fw.scale_amount_min = 0.8
+		fw.scale_amount_max = 1.6
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.28, 0.28, 0.28)
+		fw.mesh = bm
+		fw.material_override = _make_mat(firework_cols[i], true, 2.4)
+		actors_root.add_child(fw)
+		spawned += 1
+		get_tree().create_timer(fw.lifetime + 0.2).timeout.connect(func() -> void:
+			if is_instance_valid(fw):
+				fw.queue_free()
+		)
+	return spawned
 
 func _score_touchdown(for_player: bool) -> void:
 	shake_trauma = 0.95
@@ -2107,9 +2159,7 @@ func _score_touchdown(for_player: bool) -> void:
 	_celebrating_td = true
 	_flash_jumbotron(Color8(250, 204, 21))
 	var td_pos: Vector3 = ball["pos"]
-	_spawn_impact_burst(td_pos, Color8(250, 204, 21), 40, true)
-	_spawn_impact_burst(td_pos + Vector3(-5.0, 2.5, 0.0), _arch_spec["color"], 28, true)
-	_spawn_impact_burst(td_pos + Vector3(5.0, 2.5, 0.0), Color8(248, 250, 252), 28, true)
+	_spawn_td_fireworks(td_pos)
 	AudioManager.play_touchdown()
 	AudioManager.trigger_crowd_swell(0.70)
 	_rumble(0.65, 0.95, 0.36)
@@ -2275,11 +2325,11 @@ func _pulse_first_down() -> void:
 
 func _get_callout_color(text: String) -> Color:
 	var upper := text.to_upper()
-	if "TOUCHDOWN" in upper or "FIRST DOWN" in upper or "ON FIRE" in upper or "GAMEBREAKER" in upper or "HALFTIME" in upper:
+	if "TOUCHDOWN" in upper or "FIRST DOWN" in upper or "ON FIRE" in upper or "GAMEBREAKER" in upper or "HALFTIME" in upper or "OVERTIME" in upper or "2-PT" in upper or "FIELD GOAL" in upper or "PAT GOOD" in upper:
 		return Color8(250, 204, 21)
-	if "CRUSHED" in upper or "SACK" in upper or "TFL" in upper or "FUMBLE" in upper or "LATE HIT" in upper or "INTERCEPTED" in upper or "TACKLED" in upper or "TURNOVER" in upper or "SHOVE" in upper:
+	if "CRUSHED" in upper or "SACK" in upper or "TFL" in upper or "FUMBLE" in upper or "LATE HIT" in upper or "INTERCEPTED" in upper or "TACKLED" in upper or "TURNOVER" in upper or "SHOVE" in upper or "DOGPILE" in upper:
 		return Color8(248, 113, 113)
-	if "SPIN" in upper or "DIVING" in upper or "CAUGHT" in upper or "PASS" in upper or "TELEPORT" in upper or "WARP" in upper or "SWAT" in upper or "HURDLE" in upper or "STIFF ARM" in upper:
+	if "SPIN" in upper or "EVADE" in upper or "BROKEN TACKLE" in upper or "DIVING" in upper or "CAUGHT" in upper or "PASS" in upper or "TELEPORT" in upper or "WARP" in upper or "SWAT" in upper or "HURDLE" in upper or "STIFF ARM" in upper or "LATERAL" in upper:
 		return Color8(56, 189, 248)
 	return Color8(248, 250, 252)
 
