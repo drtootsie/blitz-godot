@@ -2,6 +2,9 @@ extends Node
 
 const SAMPLE_RATE := 22050.0
 const POOL_SIZE := 4
+const SETTINGS_PATH := "user://blitz_settings.json"
+const MIN_VOLUME_DB := -40.0
+const MAX_VOLUME_DB := 6.0
 const ANNOUNCER_COOLDOWN_SEC := 0.55
 const ANNOUNCER_MAX_QUEUE := 4
 
@@ -30,6 +33,11 @@ const ANNOUNCER_STINGERS: Dictionary = {
 var _players: Array[AudioStreamPlayer] = []
 var _playbacks: Array[AudioStreamGeneratorPlayback] = []
 var _next_voice: int = 0
+var _bus_volumes_db: Dictionary = {
+	"Master": 0.0,
+	"SFX": 0.0,
+	"Ambience": 0.0,
+}
 var _ambience_player: AudioStreamPlayer = null
 var _ambience_pb: AudioStreamGeneratorPlayback = null
 var _ambience_active: bool = false
@@ -45,9 +53,10 @@ var last_announcer_line: String = ""
 var announcer_history: Array[String] = []
 
 func _ready() -> void:
+	_ensure_audio_buses()
+	load_settings()
 	if DisplayServer.get_name() == "headless":
 		return
-	_ensure_audio_buses()
 	for i in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
 		var gen := AudioStreamGenerator.new()
@@ -205,6 +214,82 @@ func play_touchdown() -> void:
 		{"f0": 440.0, "f1": 880.0, "duration": 0.28, "amp": 0.34, "noise": 0.05},
 		{"f0": 160.0, "f1": 240.0, "duration": 0.42, "amp": 0.30, "noise": 0.92},
 	], &"SFX")
+
+func set_bus_volume_db(bus_name: String, db: float, persist: bool = true) -> void:
+	_ensure_audio_buses()
+	var clamped: float = clampf(db, MIN_VOLUME_DB, MAX_VOLUME_DB)
+	_bus_volumes_db[bus_name] = clamped
+	var idx: int = AudioServer.get_bus_index(StringName(bus_name))
+	if idx != -1:
+		AudioServer.set_bus_volume_db(idx, clamped)
+		AudioServer.set_bus_mute(idx, clamped <= MIN_VOLUME_DB)
+	if persist:
+		save_settings()
+
+func get_bus_volume_db(bus_name: String) -> float:
+	return float(_bus_volumes_db.get(bus_name, 0.0))
+
+func adjust_bus_volume_db(bus_name: String, delta_db: float) -> float:
+	var next_db: float = get_bus_volume_db(bus_name) + delta_db
+	set_bus_volume_db(bus_name, next_db, true)
+	return get_bus_volume_db(bus_name)
+
+func set_master_volume_db(db: float) -> void:
+	set_bus_volume_db("Master", db, true)
+
+func set_sfx_volume_db(db: float) -> void:
+	set_bus_volume_db("SFX", db, true)
+
+func set_ambience_volume_db(db: float) -> void:
+	set_bus_volume_db("Ambience", db, true)
+
+func get_master_volume_db() -> float:
+	return get_bus_volume_db("Master")
+
+func get_sfx_volume_db() -> float:
+	return get_bus_volume_db("SFX")
+
+func get_ambience_volume_db() -> float:
+	return get_bus_volume_db("Ambience")
+
+func save_settings(path: String = SETTINGS_PATH) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var payload: Dictionary = {
+		"audio": {
+			"Master": get_bus_volume_db("Master"),
+			"SFX": get_bus_volume_db("SFX"),
+			"Ambience": get_bus_volume_db("Ambience"),
+		}
+	}
+	file.store_string(JSON.stringify(payload, "\t"))
+	file.close()
+	return true
+
+func load_settings(path: String = SETTINGS_PATH) -> bool:
+	_ensure_audio_buses()
+	if not FileAccess.file_exists(path):
+		for bus_name: String in ["Master", "SFX", "Ambience"]:
+			set_bus_volume_db(bus_name, float(_bus_volumes_db.get(bus_name, 0.0)), false)
+		return false
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var raw: String = file.get_as_text()
+	file.close()
+	var parsed: Variant = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	var data: Dictionary = parsed
+	var audio_var: Variant = data.get("audio", {})
+	if typeof(audio_var) != TYPE_DICTIONARY:
+		return false
+	var audio_dict: Dictionary = audio_var
+	for bus_name: String in ["Master", "SFX", "Ambience"]:
+		if audio_dict.has(bus_name):
+			set_bus_volume_db(bus_name, float(audio_dict[bus_name]), false)
+	return true
 
 func _process(delta: float) -> void:
 	_ambience_swell = maxf(0.0, _ambience_swell - delta * 0.35)

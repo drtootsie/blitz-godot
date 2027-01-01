@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_audio_mixer_persistence",
 		"test_adaptive_crowd_ambience",
 		"test_arcade_announcer_queue",
 		"test_release_config_and_presets",
@@ -284,6 +285,32 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_audio_mixer_persistence() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for mixer")
+	var test_path := "user://test_blitz_settings.json"
+	am.call("set_bus_volume_db", "Master", -6.0, false)
+	am.call("set_bus_volume_db", "SFX", -12.0, false)
+	am.call("set_bus_volume_db", "Ambience", -18.0, false)
+	assert_eq(is_equal_approx(float(am.call("get_master_volume_db")), -6.0), true, "Master dB stored")
+	assert_eq(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"SFX")), -12.0), true, "SFX bus dB applied to AudioServer")
+	assert_eq(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Ambience")), -18.0), true, "Ambience bus dB applied to AudioServer")
+	assert_eq(bool(am.call("save_settings", test_path)), true, "save_settings writes JSON")
+	am.call("set_bus_volume_db", "Master", 0.0, false)
+	am.call("set_bus_volume_db", "SFX", 0.0, false)
+	am.call("set_bus_volume_db", "Ambience", 0.0, false)
+	assert_eq(bool(am.call("load_settings", test_path)), true, "load_settings restores JSON")
+	assert_eq(is_equal_approx(float(am.call("get_master_volume_db")), -6.0), true, "Master dB restored from JSON")
+	assert_eq(is_equal_approx(float(am.call("get_sfx_volume_db")), -12.0), true, "SFX dB restored from JSON")
+	assert_eq(is_equal_approx(float(am.call("get_ambience_volume_db")), -18.0), true, "Ambience dB restored from JSON")
+	am.call("set_bus_volume_db", "SFX", -99.0, false)
+	assert_eq(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX")), true, "min volume mutes bus")
+	am.call("set_bus_volume_db", "Master", 0.0, false)
+	am.call("set_bus_volume_db", "SFX", 0.0, false)
+	am.call("set_bus_volume_db", "Ambience", 0.0, false)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	return true
 
 func test_adaptive_crowd_ambience() -> bool:
