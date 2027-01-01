@@ -10,6 +10,7 @@ var _options_panel: PanelContainer
 var _difficulty_button: Button
 var _rumble_button: Button
 var _close_options_button: Button
+var _trophy_button: Button
 
 func _ready() -> void:
 	stats_label.text = "TROPHY TOKENS: %d   |   RUNS WON: %d   |   TOTAL TDS: %d" % [
@@ -38,6 +39,15 @@ func _ready() -> void:
 	_options_button.pressed.connect(_open_options)
 	center_box.add_child(_options_button)
 	center_box.move_child(_options_button, _versus_button.get_index() + 1)
+
+	_trophy_button = Button.new()
+	_trophy_button.custom_minimum_size = Vector2(360, 52)
+	_trophy_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_trophy_button.add_theme_font_size_override("font_size", 20)
+	_trophy_button.text = "CAREER & TROPHY ROOM"
+	_trophy_button.pressed.connect(_on_trophy_pressed)
+	center_box.add_child(_trophy_button)
+	center_box.move_child(_trophy_button, _options_button.get_index() + 1)
 
 	_build_options_modal()
 	play_button.grab_focus()
@@ -222,6 +232,10 @@ func _on_versus_pressed() -> void:
 	AudioManager.play_ui_confirm()
 	GameState.start_new_run(GameState.selected_archetype)
 	GameState.request_screen("match")
+
+func _on_trophy_pressed() -> void:
+	AudioManager.play_ui_confirm()
+	GameState.request_screen("trophy_room")
 
 func _on_quit_pressed() -> void:
 	get_tree().quit()
