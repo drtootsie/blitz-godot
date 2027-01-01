@@ -64,6 +64,30 @@ class PlayDiagram extends Control:
 				if diag == "cover_2" and i >= 2:
 					draw_circle(Vector2(p0.x, size.y * 0.24), 10.0, Color(accent.r, accent.g, accent.b, 0.25))
 					draw_arc(Vector2(p0.x, size.y * 0.24), 10.0, 0.0, TAU, 16, accent, 1.8)
+				elif diag == "all_out_zero":
+					draw_line(p0, Vector2(size.x * 0.5, size.y * 0.84), accent, 2.4)
+				elif diag == "zone_blitz":
+					if i == 1:
+						draw_circle(Vector2(p0.x, size.y * 0.28), 8.5, Color(accent.r, accent.g, accent.b, 0.25))
+						draw_arc(Vector2(p0.x, size.y * 0.28), 8.5, 0.0, TAU, 16, accent, 1.8)
+					elif i == 4 or i == 0:
+						draw_line(p0, Vector2(size.x * 0.5, size.y * 0.82), accent, 2.2)
+					else:
+						draw_line(p0, p0 + Vector2(0.0, 12.0), Color8(148, 163, 184), 1.6)
+				elif diag == "goal_line":
+					if i <= 3:
+						draw_line(p0, Vector2(p0.x, size.y * 0.78), accent, 2.3)
+					else:
+						draw_line(p0, Vector2(size.x * 0.5, los_y + 6.0), accent, 2.0)
+				elif diag == "robber":
+					if i == 4:
+						draw_circle(Vector2(size.x * 0.5, los_y + 4.0), 7.5, Color(accent.r, accent.g, accent.b, 0.3))
+						draw_arc(Vector2(size.x * 0.5, los_y + 4.0), 7.5, 0.0, TAU, 14, accent, 1.8)
+					elif i >= 2:
+						draw_circle(Vector2(p0.x, size.y * 0.24), 9.0, Color(accent.r, accent.g, accent.b, 0.22))
+						draw_arc(Vector2(p0.x, size.y * 0.24), 9.0, 0.0, TAU, 14, accent, 1.6)
+					else:
+						draw_line(p0, Vector2(size.x * 0.5, size.y * 0.76), accent, 2.0)
 				elif diag == "all_out" and i < 3:
 					draw_line(p0, Vector2(size.x * 0.5, size.y * 0.80), accent, 2.2)
 				elif diag == "spy" and i == 4:
@@ -216,6 +240,7 @@ var _badge_labels: Array[Label] = []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_flip_input()
+	_ensure_playbook_scroll()
 	_arch_spec = BlitzData.get_archetype(GameState.selected_archetype)
 	_opp_spec = GameState.get_current_opponent()
 	_build_3d_stadium()
@@ -730,6 +755,18 @@ func _build_stadium_weather() -> void:
 		embers.mesh = em
 		embers.material_override = _make_mat(Color8(249, 115, 22), true, 2.4)
 		field_root.add_child(embers)
+
+func _ensure_playbook_scroll() -> void:
+	if playbook_panel == null or play_buttons_box == null:
+		return
+	if play_buttons_box.get_parent() == playbook_panel:
+		var scroll := ScrollContainer.new()
+		scroll.follow_focus = true
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size = Vector2(900.0, 218.0)
+		playbook_panel.remove_child(play_buttons_box)
+		playbook_panel.add_child(scroll)
+		scroll.add_child(play_buttons_box)
 
 func _create_player_node(col: Color) -> Node3D:
 	var rig: Node3D = PLAYER_RIG_SCENE.instantiate()
@@ -1652,6 +1689,22 @@ func _step_player_defense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 					ai_target = Vector3(offense[mini(i - 1, offense.size() - 1)]["pos"].x, 0.0, _yard_to_z(los_yard) + 16.0)
 				elif selected_def_play == BlitzData.DefensePlayId.GOAL_LINE_STUFF and i <= 2:
 					ai_target = ball_flat
+				elif selected_def_play == BlitzData.DefensePlayId.ALL_OUT_ZERO:
+					ai_target = ball_flat
+				elif selected_def_play == BlitzData.DefensePlayId.ZONE_BLITZ:
+					if i == 1:
+						ai_target = Vector3(offense[1]["pos"].x, 0.0, _yard_to_z(los_yard) + 7.0)
+					elif i == 4 or i == 0:
+						ai_target = ball_flat
+					else:
+						ai_target = offense[mini(i - 1, offense.size() - 1)]["pos"] + Vector3(0.0, 0.0, 2.5)
+				elif selected_def_play == BlitzData.DefensePlayId.GOAL_LINE_STAND and i <= 3:
+					ai_target = ball_flat
+				elif selected_def_play == BlitzData.DefensePlayId.ROBBER_TRAP:
+					if i == 4:
+						ai_target = Vector3(ball_flat.x, 0.0, _yard_to_z(los_yard) + 5.5)
+					elif i >= 2:
+						ai_target = offense[mini(i - 1, offense.size() - 1)]["pos"] + Vector3(0.0, 0.0, 3.0)
 				elif i >= 2 and i <= 3:
 					ai_target = offense[i - 1]["pos"] + Vector3(0.0, 0.0, 2.5)
 			var ai_dir: Vector3 = (ai_target - d["pos"]).normalized()
