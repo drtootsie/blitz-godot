@@ -189,14 +189,21 @@ var _first_down_pulsed_this_play: bool = false
 var _jumbotron_flash_timer: float = 0.0
 var _fd_flash_timer: float = 0.0
 var match_pass_yds: int = 0
+var match_rush_yds: int = 0
 var match_sacks: int = 0
 var match_tds: int = 0
 var _jumbotron_ticker_timer: float = 0.0
 var _jumbotron_ticker_idx: int = 0
 var _endzone_banners: Array[Label3D] = []
 var match_fumbles_forced: int = 0
+var match_turnovers: int = 0
 var match_late_hits: int = 0
 var match_big_plays: int = 0
+var match_tokens_earned: int = 0
+var _pass_thrown_this_play: bool = false
+var _box_score_grid: GridContainer
+var _mvp_label: Label
+var _tokens_earned_label: Label
 var match_longest_td: int = 0
 var _pass_origin_yard: float = 20.0
 var _p2_juke_timer: float = 0.0
@@ -280,6 +287,7 @@ func _ready() -> void:
 	_build_3d_stadium()
 	_build_ball_and_badges()
 	_build_kick_and_pat_ui()
+	_build_box_score_ui()
 	_build_urgency_banner_ui()
 	_build_blitz_meter_ui()
 	end_panel.visible = false
@@ -367,6 +375,40 @@ func _build_kick_and_pat_ui() -> void:
 	pat_box.add_child(_pat_two_btn)
 	_pat_panel.add_child(pat_box)
 	hud.add_child(_pat_panel)
+
+func _build_box_score_ui() -> void:
+	end_panel.offset_left = -360.0
+	end_panel.offset_top = -230.0
+	end_panel.offset_right = 360.0
+	end_panel.offset_bottom = 230.0
+	var vbox := end_panel.get_node_or_null("VBox") as VBoxContainer
+	if vbox == null:
+		return
+	var btn_idx: int = end_button.get_index()
+
+	_box_score_grid = GridContainer.new()
+	_box_score_grid.columns = 4
+	_box_score_grid.add_theme_constant_override("h_separation", 20)
+	_box_score_grid.add_theme_constant_override("v_separation", 8)
+	_box_score_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(_box_score_grid)
+	vbox.move_child(_box_score_grid, btn_idx)
+
+	_mvp_label = Label.new()
+	_mvp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mvp_label.add_theme_font_size_override("font_size", 18)
+	_mvp_label.add_theme_color_override("font_color", Color8(56, 189, 248))
+	_mvp_label.text = "MVP: QB #7"
+	vbox.add_child(_mvp_label)
+	vbox.move_child(_mvp_label, btn_idx + 1)
+
+	_tokens_earned_label = Label.new()
+	_tokens_earned_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tokens_earned_label.add_theme_font_size_override("font_size", 20)
+	_tokens_earned_label.add_theme_color_override("font_color", Color8(250, 204, 21))
+	_tokens_earned_label.text = "TROPHY TOKENS EARNED: +0"
+	vbox.add_child(_tokens_earned_label)
+	vbox.move_child(_tokens_earned_label, btn_idx + 2)
 
 func _build_urgency_banner_ui() -> void:
 	var hud := get_node("HUD")
@@ -1109,6 +1151,7 @@ func _setup_play() -> void:
 	phase = Phase.PRE_SNAP
 	playbook_panel.visible = true
 	explosive_used_this_play = false
+	_pass_thrown_this_play = false
 	is_diving_offense = false
 	_celebrating_td = false
 	_first_down_pulsed_this_play = false
@@ -2280,6 +2323,7 @@ func _get_waypoint_route_dir(play_id: int, player_dict: Dictionary, idx: int, z_
 
 func _throw_pass(target_idx: int) -> void:
 	target_idx = clampi(target_idx, 1, offense.size() - 1)
+	_pass_thrown_this_play = true
 	AudioManager.play_pass()
 	if is_player_offense and GameState.has_relic(BlitzData.RelicId.TELEPORT_PASS):
 		ball["in_air"] = false
@@ -2419,6 +2463,8 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 	var old_los := los_yard
 	var new_yard := _z_to_yard(ball["pos"].z)
 	var gained := roundi(new_yard - old_los)
+	if is_player_offense and not _pass_thrown_this_play and gained > 0:
+		match_rush_yds += gained
 	var is_sack := (c_idx == 0 and (new_yard < old_los - 0.5 or gained <= -1))
 	var is_tfl := (c_idx != 0 and gained <= -1)
 	los_yard = maxf(5.0, new_yard)
@@ -2463,6 +2509,8 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 			_end_play("TACKLED! %s (B: LATE HIT!)" % gain_tag)
 
 func _flip_possession(msg: String) -> void:
+	if "TURNOVER" in msg or "INTERCEPT" in msg:
+		match_turnovers += 1
 	_is_two_pt_attempt = false
 	_play_flipped = false
 	is_player_offense = not is_player_offense
@@ -2559,6 +2607,8 @@ func _score_touchdown(for_player: bool) -> void:
 		_flip_possession("2-PT CONVERSION GOOD! +2 PTS")
 		return
 	if for_player:
+		if not _pass_thrown_this_play:
+			match_rush_yds += maxi(0, roundi(100.0 - los_yard))
 		var td_yards: int = maxi(1, roundi(100.0 - los_yard))
 		match_longest_td = maxi(match_longest_td, td_yards)
 	var pts := 9 if (for_player and GameState.has_duo(BlitzData.DuoRelicId.PINBALL_FORTRESS)) else (6 if for_player else 7)
@@ -2639,12 +2689,38 @@ func _advance_quarter() -> void:
 		else:
 			_finish_match()
 
+func _compute_mvp_summary() -> Dictionary:
+	var arch_name: String = String(_arch_spec.get("name", "CAPTAIN"))
+	var qb_score: int = match_pass_yds + match_big_plays * 15
+	var rb_score: int = match_rush_yds * 2 + match_big_plays * 10
+	var def_score: int = match_sacks * 35 + match_fumbles_forced * 30 + match_turnovers * 25 + match_late_hits * 15
+	if def_score >= qb_score and def_score >= rb_score and def_score > 0:
+		return {
+			"name": "LB #52 (%s)" % arch_name,
+			"stat_line": "%d SACKS, %d TURNOVERS, %d LATE HITS" % [match_sacks, match_turnovers, match_late_hits],
+			"score": def_score,
+		}
+	if rb_score > qb_score:
+		return {
+			"name": "RB #24 (%s)" % arch_name,
+			"stat_line": "%d RUSH YDS, %d BIG PLAYS" % [match_rush_yds, match_big_plays],
+			"score": rb_score,
+		}
+	return {
+		"name": "QB #7 (%s)" % arch_name,
+		"stat_line": "%d PASS YDS, %d BIG PLAYS" % [match_pass_yds, match_big_plays],
+		"score": qb_score,
+	}
+
 func _finish_match() -> void:
 	phase = Phase.MATCH_OVER
 	playbook_panel.visible = false
 	var won := player_score >= cpu_score
+	var pre_tokens: int = GameState.trophy_tokens
 	if not GameState.is_two_player:
 		GameState.advance_round(won)
+	match_tokens_earned = GameState.trophy_tokens - pre_tokens
+	if not GameState.is_two_player:
 		GameState.record_match_result(player_score, match_sacks, match_longest_td, won, GameState.is_run_complete())
 	end_panel.visible = true
 	var title_str := ""
@@ -2654,14 +2730,35 @@ func _finish_match() -> void:
 		title_str = "CHAMPIONS! %d - %d" % [player_score, cpu_score] if GameState.is_run_complete() else "VICTORY! %d - %d" % [player_score, cpu_score]
 	else:
 		title_str = "DEFEAT  %d - %d" % [player_score, cpu_score]
-	end_label.text = "%s\nPASS YDS: %d  |  RET YDS: %d  |  SACKS: %d  |  FUMBLES: %d  |  LATE HITS: %d" % [
+	end_label.text = "%s\nPASS YDS: %d  |  RUSH YDS: %d  |  RET YDS: %d  |  SACKS: %d  |  TURNOVERS: %d  |  LATE HITS: %d" % [
 		title_str,
 		match_pass_yds,
+		match_rush_yds,
 		match_return_yds,
 		match_sacks,
-		match_fumbles_forced,
+		match_turnovers,
 		match_late_hits,
 	]
+	if _box_score_grid != null:
+		for child in _box_score_grid.get_children():
+			child.queue_free()
+		var rows: Array[Array] = [
+			["PASSING YDS", str(match_pass_yds), "RUSHING YDS", str(match_rush_yds)],
+			["SACKS", str(match_sacks), "TURNOVERS", str(match_turnovers)],
+			["FUMBLES FORCED", str(match_fumbles_forced), "LATE HITS", str(match_late_hits)],
+		]
+		for row: Array in rows:
+			for ci in range(row.size()):
+				var lbl := Label.new()
+				lbl.text = String(row[ci])
+				lbl.add_theme_font_size_override("font_size", 15)
+				lbl.add_theme_color_override("font_color", Color8(148, 163, 184) if ci % 2 == 0 else Color8(248, 250, 252))
+				_box_score_grid.add_child(lbl)
+	if _mvp_label != null:
+		var mvp: Dictionary = _compute_mvp_summary()
+		_mvp_label.text = "MATCH MVP: %s  —  %s" % [String(mvp["name"]), String(mvp["stat_line"])]
+	if _tokens_earned_label != null:
+		_tokens_earned_label.text = "TROPHY TOKENS EARNED: +%d  (TOTAL: %d)" % [match_tokens_earned, GameState.trophy_tokens]
 	end_button.grab_focus()
 
 func _on_end_continue() -> void:

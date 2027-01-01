@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_post_match_box_score_and_mvp",
 		"test_career_records_and_trophy_room",
 		"test_dynamic_crowd_and_jumbotron_ticker",
 		"test_weather_stadium_presets",
@@ -294,6 +295,33 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_post_match_box_score_and_mvp() -> bool:
+	var gs := root.get_node_or_null("GameState")
+	gs.start_new_run(BlitzData.ArchetypeId.SPEEDSTER)
+	var pre_tokens: int = gs.trophy_tokens
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+	match_node.player_score = 21
+	match_node.cpu_score = 7
+	match_node.match_pass_yds = 140
+	match_node.match_rush_yds = 65
+	match_node.match_sacks = 3
+	match_node.match_turnovers = 2
+	match_node.match_late_hits = 4
+	match_node.match_big_plays = 3
+	var mvp: Dictionary = match_node._compute_mvp_summary()
+	assert_eq(String(mvp["name"]).begins_with("LB #52"), true, "defense MVP selected on 3 sacks + 2 turnovers")
+	match_node._finish_match()
+	assert_eq("RUSH YDS: 65" in match_node.end_label.text, true, "end_label includes rush yards")
+	assert_eq("TURNOVERS: 2" in match_node.end_label.text, true, "end_label includes turnovers")
+	assert_eq(match_node.match_tokens_earned, 15, "round win awards 15 trophy tokens")
+	assert_eq("+15" in match_node._tokens_earned_label.text, true, "tokens earned label shows +15")
+	assert_eq("MATCH MVP:" in match_node._mvp_label.text, true, "MVP label populated")
+	gs.trophy_tokens = pre_tokens
 	match_node.queue_free()
 	return true
 
