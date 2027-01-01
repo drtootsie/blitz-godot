@@ -434,25 +434,29 @@ func _add_field_label(text: String, pos: Vector3, yaw_deg: float, font_size: int
 func _build_3d_stadium() -> void:
 	# Stadium surround apron & dark concourse
 	_add_box(field_root, Vector3(96.0, 1.0, 168.0), Vector3(0, -0.58, -50.0), Color8(15, 23, 42))
-	# Alternating 10-yard turf stripes
-	for i in range(10):
-		var col := Color8(22, 108, 54) if i % 2 == 0 else Color8(24, 134, 64)
-		_add_box(field_root, Vector3(FIELD_HALF_W * 2.0, 0.2, 10.0), Vector3(0, -0.1, -5.0 - float(i) * 10.0), col)
+	# Saturated alternating 5-yard emerald turf bands (NFL Blitz 2000 style)
+	for i in range(20):
+		var col := Color8(14, 124, 52) if i % 2 == 0 else Color8(20, 152, 66)
+		_add_box(field_root, Vector3(FIELD_HALF_W * 2.0, 0.2, 5.0), Vector3(0, -0.1, -2.5 - float(i) * 5.0), col)
 	# Endzones + team text
 	_add_box(field_root, Vector3(FIELD_HALF_W * 2.0, 0.2, 10.0), Vector3(0, -0.1, 5.0), _arch_spec["color"].darkened(0.32))
 	_add_box(field_root, Vector3(FIELD_HALF_W * 2.0, 0.2, 10.0), Vector3(0, -0.1, -105.0), _opp_spec["color"].darkened(0.25))
 	_add_field_label(String(_arch_spec["name"]), Vector3(0.0, 0.03, 5.0), 0.0, 88, Color(1, 1, 1, 0.92))
 	_add_field_label(String(_opp_spec["name"]), Vector3(0.0, 0.03, -105.0), 180.0, 88, Color(1, 1, 1, 0.92))
 
-	# Yard lines + hash marks + painted yard numbers (10-50)
-	for i in range(11):
-		var z_line := -float(i) * 10.0
-		_add_box(field_root, Vector3(FIELD_HALF_W * 2.0, 0.04, 0.26), Vector3(0, 0.02, z_line), Color(1, 1, 1, 0.85), true)
-		if i > 0 and i < 10:
-			var num := i * 10 if i <= 5 else (10 - i) * 10
+	# Crisp 5-yard & 10-yard lines + hash marks + painted yard numbers (10-50)
+	for i in range(21):
+		var z_line := -float(i) * 5.0
+		var is_ten := (i % 2 == 0)
+		var line_w := 0.30 if is_ten else 0.14
+		var line_a := 0.92 if is_ten else 0.55
+		_add_box(field_root, Vector3(FIELD_HALF_W * 2.0, 0.04, line_w), Vector3(0, 0.02, z_line), Color(1, 1, 1, line_a), true)
+		if is_ten and i > 0 and i < 20:
+			var ten_idx := i / 2
+			var num := ten_idx * 10 if ten_idx <= 5 else (10 - ten_idx) * 10
 			var num_str := "%d" % num
-			_add_field_label(num_str, Vector3(-FIELD_HALF_W + 4.5, 0.03, z_line), -90.0, 56, Color(1, 1, 1, 0.82))
-			_add_field_label(num_str, Vector3(FIELD_HALF_W - 4.5, 0.03, z_line), 90.0, 56, Color(1, 1, 1, 0.82))
+			_add_field_label(num_str, Vector3(-FIELD_HALF_W + 4.5, 0.03, z_line), -90.0, 56, Color(1, 1, 1, 0.88))
+			_add_field_label(num_str, Vector3(FIELD_HALF_W - 4.5, 0.03, z_line), 90.0, 56, Color(1, 1, 1, 0.88))
 	for y_step in range(1, 50):
 		var z_hash := -float(y_step) * 2.0
 		_add_box(field_root, Vector3(0.7, 0.03, 0.14), Vector3(-5.0, 0.02, z_hash), Color(1, 1, 1, 0.55), true)
@@ -855,16 +859,17 @@ func _setup_play() -> void:
 	var def_col: Color = _opp_spec["color"] if is_player_offense else _arch_spec["color"]
 
 	var off_spawns: Array[Dictionary] = [
-		{"pos": Vector3(0.0, 0.0, los_z - 3.8 * dir), "role": "QB", "tag": "QB"},
-		{"pos": Vector3(-13.5, 0.0, los_z - 1.0 * dir), "role": "WR1", "tag": "[A]"},
-		{"pos": Vector3(13.5, 0.0, los_z - 1.0 * dir), "role": "WR2", "tag": "[Y]"},
-		{"pos": Vector3(-6.0, 0.0, los_z - 1.8 * dir), "role": "TE", "tag": "[B]"},
-		{"pos": Vector3(5.0, 0.0, los_z - 5.2 * dir), "role": "RB", "tag": "RB"},
+		{"pos": Vector3(0.0, 0.0, los_z - 3.8 * dir), "role": "QB", "tag": "QB", "num": 7},
+		{"pos": Vector3(-13.5, 0.0, los_z - 1.0 * dir), "role": "WR1", "tag": "[A]", "num": 81},
+		{"pos": Vector3(13.5, 0.0, los_z - 1.0 * dir), "role": "WR2", "tag": "[Y]", "num": 88},
+		{"pos": Vector3(-6.0, 0.0, los_z - 1.8 * dir), "role": "TE", "tag": "[B]", "num": 84},
+		{"pos": Vector3(5.0, 0.0, los_z - 5.2 * dir), "role": "RB", "tag": "RB", "num": 34},
 	]
 	for sp in off_spawns:
 		var rig := _create_player_node(off_col)
+		rig.call("set_jersey_number", int(sp["num"]))
 		rig.position = sp["pos"]
-		offense.append({"pos": sp["pos"], "spawn": sp["pos"], "wp_idx": 0, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "role": sp["role"], "tag": sp["tag"], "stun": 0.0, "node": rig})
+		offense.append({"pos": sp["pos"], "spawn": sp["pos"], "wp_idx": 0, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "role": sp["role"], "tag": sp["tag"], "num": int(sp["num"]), "stun": 0.0, "node": rig})
 
 	var def_spawns: Array[Vector3] = [
 		Vector3(-2.5, 0.0, los_z + 2.6 * dir),
@@ -873,10 +878,13 @@ func _setup_play() -> void:
 		Vector3(13.0, 0.0, los_z + 5.8 * dir),
 		Vector3(0.0, 0.0, los_z + 12.0 * dir),
 	]
-	for dpos in def_spawns:
+	var def_nums: Array[int] = [99, 52, 21, 27, 42]
+	for di in range(def_spawns.size()):
+		var dpos := def_spawns[di]
 		var rig := _create_player_node(def_col)
+		rig.call("set_jersey_number", def_nums[di])
 		rig.position = dpos
-		defense.append({"pos": dpos, "spawn": dpos, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "stun": 0.0, "node": rig})
+		defense.append({"pos": dpos, "spawn": dpos, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "num": def_nums[di], "stun": 0.0, "node": rig})
 
 	ball["pos"] = offense[0]["pos"] + Vector3(0, 1.3, 0)
 	ball["vel"] = Vector3.ZERO
@@ -891,6 +899,8 @@ func _setup_play() -> void:
 	_update_hud()
 	AudioManager.set_crowd_ambience_active(true)
 	AudioManager.set_crowd_situation(down, los_yard, _crowd_excitement)
+	if down == 4:
+		AudioManager.queue_announcer_callout("FOURTH DOWN!")
 
 func _update_route_preview(play_id: int) -> void:
 	if _route_preview_mesh == null or _route_preview_imm == null:
@@ -1393,6 +1403,7 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 						sd["knockback_timer"] = 0.36
 						sd["stun"] = 1.1
 						sd["node"].call("trigger_hit_flash")
+						offense[c_idx]["node"].call("trigger_stiff_arm")
 						_spawn_impact_burst(sd["pos"], Color8(250, 204, 21), 18, true)
 						shake_trauma = maxf(shake_trauma, 0.45)
 						AudioManager.play_tackle()
@@ -1838,6 +1849,7 @@ func _step_ball_flight_and_fumble(delta: float) -> void:
 					_flash_jumbotron(Color8(239, 68, 68))
 					AudioManager.play_turnover_stinger()
 					AudioManager.play_crowd_roar()
+					AudioManager.queue_announcer_callout("INTERCEPTED!", true)
 					_flip_possession("INTERCEPTED!")
 				else:
 					on_fire_streak = 0
@@ -2058,6 +2070,7 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 			else:
 				_end_play("TFL! %s (B: LATE HIT!)" % gain_tag)
 		elif big_hit and not is_player_offense:
+			AudioManager.queue_announcer_callout("BOOM!")
 			_end_play("CRUSHED! %s (B: LATE HIT!)" % gain_tag)
 		else:
 			_end_play("TACKLED! %s (B: LATE HIT!)" % gain_tag)
@@ -2079,6 +2092,7 @@ func _register_big_play(default_msg: String) -> void:
 		on_fire_timer = 12.0
 		on_fire_streak = 0
 		AudioManager.play_on_fire()
+		AudioManager.queue_announcer_callout("HE'S ON FIRE!", true)
 		_flash_jumbotron(Color8(249, 115, 22))
 		_show_callout("HE'S ON FIRE!")
 	else:
@@ -2291,7 +2305,7 @@ func _sync_visuals(delta: float) -> void:
 		rig.call("set_ring_visible", is_c)
 		if is_c:
 			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(250, 204, 21))
-		rig.call("update_anim", delta, p["vel"], float(p["stun"]) > 0.0, diving, spinning, is_c and fire_active, _celebrating_td and is_c)
+		rig.call("update_anim", delta, p["vel"], float(p["stun"]) > 0.0, diving, spinning, is_c and fire_active, _celebrating_td and is_c, is_c and _hurdle_timer > 0.0)
 
 	for i in range(defense.size()):
 		var d: Dictionary = defense[i]
@@ -2305,7 +2319,7 @@ func _sync_visuals(delta: float) -> void:
 			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(34, 211, 238))
 		elif is_blitz_danger:
 			rig.call("set_ring_color", Color8(239, 68, 68))
-		rig.call("update_anim", delta, d["vel"], float(d["stun"]) > 0.0, diving, false, is_user and fire_active, false)
+		rig.call("update_anim", delta, d["vel"], float(d["stun"]) > 0.0, diving, false, is_user and fire_active, false, false, is_user and _shove_timer > 0.0)
 
 	var bpos: Vector3 = ball["pos"]
 	_ball_mesh.position = bpos
@@ -2387,18 +2401,18 @@ func _sync_visuals(delta: float) -> void:
 			var bob := absf(sin(t_sec * freq + float(ci) * 0.7)) * amp
 			mm.set_instance_transform(ci, Transform3D(Basis.IDENTITY, bp + Vector3(0.0, bob, 0.0)))
 
-	# 3D Behind-the-QB Chase Camera with Dynamic Pass-Flight Zoom
+	# 3D Behind-the-QB Punchy Blitz Chase Camera with Dynamic Pass-Flight Zoom
 	var focus := Vector3(bpos.x * 0.45, 1.4, bpos.z)
-	var cam_offset := Vector3(0.0, 10.6, 13.5) if is_player_offense else Vector3(0.0, 10.6, -13.5)
-	var target_fov := 62.0
+	var cam_offset := Vector3(0.0, 8.6, 11.4) if is_player_offense else Vector3(0.0, 8.6, -11.4)
+	var target_fov := 65.0
 	if bool(ball["in_air"]):
 		var tidx: int = clampi(int(ball["target_idx"]), 0, offense.size() - 1)
 		var tpos: Vector3 = offense[tidx]["pos"]
 		focus = focus.lerp(Vector3(tpos.x * 0.45, 1.4, tpos.z), 0.38)
-		cam_offset += Vector3(0.0, 4.2, 5.5 if is_player_offense else -5.5)
-		target_fov = 68.0
+		cam_offset += Vector3(0.0, 3.8, 4.8 if is_player_offense else -4.8)
+		target_fov = 70.0
 	elif fire_active:
-		target_fov = 65.0
+		target_fov = 67.0
 	var target_cam := focus + cam_offset
 	if is_player_offense:
 		target_cam.z = minf(target_cam.z, 8.2)
@@ -2415,7 +2429,7 @@ func _sync_visuals(delta: float) -> void:
 		var mag := shake_trauma * shake_trauma * 1.1 * shake_strength
 		shake_offset = Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
 	camera.position = _cam_base_pos + shake_offset
-	camera.look_at(focus + Vector3(0, 0, -10.0 if is_player_offense else 10.0), Vector3.UP)
+	camera.look_at(focus + Vector3(0, 0, -9.5 if is_player_offense else 9.5), Vector3.UP)
 
 	# Project WR [A]/[Y]/[B] icon badges to screen (color-coded by openness + off-screen edge arrows)
 	var show_badges := (phase == Phase.LIVE_PLAY and is_player_offense and int(ball["carrier_idx"]) == 0 and not bool(ball["in_air"]))
