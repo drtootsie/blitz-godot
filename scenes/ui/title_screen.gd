@@ -4,6 +4,7 @@ extends Control
 @onready var quit_button: Button = %QuitButton
 @onready var stats_label: Label = %StatsLabel
 var _versus_button: Button
+var _settings_button: Button
 
 func _ready() -> void:
 	stats_label.text = "TROPHY TOKENS: %d   |   RUNS WON: %d   |   TOTAL TDS: %d" % [
@@ -24,6 +25,15 @@ func _ready() -> void:
 	center_box.add_child(_versus_button)
 	center_box.move_child(_versus_button, play_button.get_index() + 1)
 
+	_settings_button = Button.new()
+	_settings_button.custom_minimum_size = Vector2(360, 52)
+	_settings_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_settings_button.add_theme_font_size_override("font_size", 20)
+	_settings_button.text = "CONTROLS & ACCESSIBILITY"
+	_settings_button.pressed.connect(_on_settings_pressed)
+	center_box.add_child(_settings_button)
+	center_box.move_child(_settings_button, _versus_button.get_index() + 1)
+
 	play_button.grab_focus()
 
 func _on_play_pressed() -> void:
@@ -36,6 +46,10 @@ func _on_versus_pressed() -> void:
 	AudioManager.play_ui_confirm()
 	GameState.start_new_run(GameState.selected_archetype)
 	GameState.request_screen("match")
+
+func _on_settings_pressed() -> void:
+	AudioManager.play_ui_confirm()
+	GameState.request_screen("settings")
 
 func _on_quit_pressed() -> void:
 	get_tree().quit()

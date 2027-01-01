@@ -5,7 +5,16 @@ signal relic_added(relic_id: int)
 signal duo_unlocked(duo_id: int)
 
 const META_SAVE_PATH := "user://blitz_meta.json"
+const SETTINGS_SAVE_PATH := "user://blitz_settings.json"
 const TOTAL_ROUNDS := 4
+const REBINDABLE_ACTIONS: Array[String] = [
+	"action_pass",
+	"action_juke",
+	"action_signature",
+	"action_switch",
+	"action_turbo",
+	"action_pause",
+]
 
 var trophy_tokens: int = 0
 var unlocked_archetypes: Array[int] = [
@@ -17,6 +26,10 @@ var unlocked_archetypes: Array[int] = [
 var runs_won: int = 0
 var total_touchdowns: int = 0
 var total_late_hits: int = 0
+var high_contrast_visuals: bool = false
+var reduced_screen_shake: bool = false
+var custom_bindings: Dictionary = {}
+var _default_action_events: Dictionary = {}
 
 # Active Run State
 var is_two_player: bool = false
@@ -29,7 +42,9 @@ var active_curse: int = -1
 var active_halftime_chaos: int = BlitzData.HalftimeChaosId.NONE
 
 func _ready() -> void:
+	_capture_default_bindings()
 	load_meta()
+	load_settings()
 
 func load_meta() -> void:
 	if not FileAccess.file_exists(META_SAVE_PATH):
@@ -147,3 +162,128 @@ func is_run_complete() -> bool:
 
 func request_screen(screen_name: String) -> void:
 	screen_requested.emit(screen_name)
+
+func _capture_default_bindings() -> void:
+	_default_action_events.clear()
+	for action: String in REBINDABLE_ACTIONS:
+		if InputMap.has_action(action):
+			var evs: Array[InputEvent] = []
+			for ev in InputMap.action_get_events(action):
+				evs.append(ev.duplicate())
+			_default_action_events[action] = evs
+
+func _serialize_event(ev: InputEvent) -> Dictionary:
+	if ev is InputEventKey:
+		var kev := ev as InputEventKey
+		return {"type": "key", "keycode": int(kev.keycode)}
+	if ev is InputEventJoypadButton:
+		var jev := ev as InputEventJoypadButton
+		return {"type": "joy_button", "button_index": int(jev.button_index)}
+	if ev is InputEventJoypadMotion:
+		var mev := ev as InputEventJoypadMotion
+		return {"type": "joy_axis", "axis": int(mev.axis), "axis_value": float(mev.axis_value)}
+	return {}
+
+func _deserialize_event(d: Dictionary) -> InputEvent:
+	var t := String(d.get("type", ""))
+	if t == "key":
+		var kev := InputEventKey.new()
+		kev.keycode = int(d.get("keycode", 0)) as Key
+		return kev
+	if t == "joy_button":
+		var jev := InputEventJoypadButton.new()
+		jev.button_index = int(d.get("button_index", 0)) as JoyButton
+		return jev
+	if t == "joy_axis":
+		var mev := InputEventJoypadMotion.new()
+		mev.axis = int(d.get("axis", 0)) as JoyAxis
+		mev.axis_value = float(d.get("axis_value", 1.0))
+		return mev
+	return null
+
+func rebind_action(action: String, new_event: InputEvent) -> void:
+	if not InputMap.has_action(action) or new_event == null:
+		return
+	var is_key := new_event is InputEventKey
+	var is_joy := (new_event is InputEventJoypadButton) or (new_event is InputEventJoypadMotion)
+	var kept: Array[InputEvent] = []
+	for ev in InputMap.action_get_events(action):
+		if is_key and ev is InputEventKey:
+			continue
+		if is_joy and (ev is InputEventJoypadButton or ev is InputEventJoypadMotion):
+			continue
+		kept.append(ev)
+	InputMap.action_erase_events(action)
+	for ev in kept:
+		InputMap.action_add_event(action, ev)
+	InputMap.action_add_event(action, new_event)
+	var serialized: Array[Dictionary] = []
+	for ev in InputMap.action_get_events(action):
+		var sd := _serialize_event(ev)
+		if not sd.is_empty():
+			serialized.append(sd)
+	custom_bindings[action] = serialized
+	save_settings()
+
+func reset_default_bindings() -> void:
+	for action: String in _default_action_events.keys():
+		if not InputMap.has_action(action):
+			continue
+		InputMap.action_erase_events(action)
+		var evs: Array = _default_action_events[action]
+		for ev in evs:
+			InputMap.action_add_event(action, (ev as InputEvent).duplicate())
+	custom_bindings.clear()
+	save_settings()
+
+func get_action_binding_label(action: String) -> String:
+	if not InputMap.has_action(action):
+		return "UNBOUND"
+	var parts: Array[String] = []
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			parts.append(OS.get_keycode_string((ev as InputEventKey).keycode))
+		elif ev is InputEventJoypadButton:
+			parts.append("PadBtn %d" % int((ev as InputEventJoypadButton).button_index))
+		elif ev is InputEventJoypadMotion:
+			parts.append("PadAxis %d" % int((ev as InputEventJoypadMotion).axis))
+	return " / ".join(parts) if not parts.is_empty() else "UNBOUND"
+
+func load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_SAVE_PATH):
+		return
+	var f := FileAccess.open(SETTINGS_SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var data: Dictionary = parsed
+	high_contrast_visuals = bool(data.get("high_contrast_visuals", false))
+	reduced_screen_shake = bool(data.get("reduced_screen_shake", false))
+	var saved_bindings = data.get("bindings", {})
+	if typeof(saved_bindings) == TYPE_DICTIONARY:
+		custom_bindings = saved_bindings.duplicate(true)
+		for action_key in custom_bindings.keys():
+			var action := String(action_key)
+			if not InputMap.has_action(action):
+				continue
+			var list = custom_bindings[action_key]
+			if typeof(list) != TYPE_ARRAY or (list as Array).is_empty():
+				continue
+			InputMap.action_erase_events(action)
+			for item in list:
+				if typeof(item) == TYPE_DICTIONARY:
+					var ev := _deserialize_event(item as Dictionary)
+					if ev != null:
+						InputMap.action_add_event(action, ev)
+
+func save_settings() -> void:
+	var data := {
+		"high_contrast_visuals": high_contrast_visuals,
+		"reduced_screen_shake": reduced_screen_shake,
+		"bindings": custom_bindings,
+	}
+	var f := FileAccess.open(SETTINGS_SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data, "\t"))

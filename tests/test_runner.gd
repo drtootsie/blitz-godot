@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_controller_rebind_and_a11y",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -279,5 +280,48 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_controller_rebind_and_a11y() -> bool:
+	var gs := root.get_node_or_null("GameState")
+	assert_eq(gs != null, true, "GameState autoload present for settings")
+
+	var settings_packed := load("res://scenes/ui/settings_screen.tscn") as PackedScene
+	assert_eq(settings_packed != null, true, "settings_screen.tscn loads")
+	var settings_node := settings_packed.instantiate()
+	root.add_child(settings_node)
+	assert_eq(settings_node._high_contrast_btn != null and settings_node._reduced_shake_btn != null, true, "a11y toggle buttons present")
+	settings_node.queue_free()
+
+	var custom_ev := InputEventKey.new()
+	custom_ev.keycode = KEY_K
+	gs.rebind_action("action_pass", custom_ev)
+	assert_eq("K" in gs.get_action_binding_label("action_pass"), true, "rebind_action updates InputMap")
+	gs.load_settings()
+	assert_eq("K" in gs.get_action_binding_label("action_pass"), true, "settings persist to user://blitz_settings.json")
+	gs.reset_default_bindings()
+	assert_eq(gs.custom_bindings.is_empty(), true, "reset_default_bindings clears custom bindings")
+
+	var orig_hc: bool = gs.high_contrast_visuals
+	var orig_rs: bool = gs.reduced_screen_shake
+	gs.high_contrast_visuals = true
+	gs.reduced_screen_shake = true
+	gs.save_settings()
+	gs.high_contrast_visuals = false
+	gs.reduced_screen_shake = false
+	gs.load_settings()
+	assert_eq(gs.high_contrast_visuals and gs.reduced_screen_shake, true, "a11y presets persist across save/load")
+
+	var match_packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := match_packed.instantiate()
+	root.add_child(match_node)
+	assert_eq(is_equal_approx(match_node._get_effective_shake_scale(), 0.2), true, "reduced screen-shake scales trauma to 0.2")
+	var ball_mat: StandardMaterial3D = match_node._ball_mesh.material_override as StandardMaterial3D
+	assert_eq(ball_mat.albedo_color, Color8(255, 255, 0), "high-contrast ball uses bright yellow")
+
+	gs.high_contrast_visuals = orig_hc
+	gs.reduced_screen_shake = orig_rs
+	gs.save_settings()
 	match_node.queue_free()
 	return true

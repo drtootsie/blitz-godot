@@ -386,6 +386,9 @@ func _step_fg_kick(delta: float) -> void:
 			AudioManager.play_whistle()
 			_flip_possession("NO GOOD! WIDE!" if los_yard >= 38.0 else "FIELD GOAL SHORT! TURNOVER!")
 
+func _get_effective_shake_scale() -> float:
+	return 0.2 if GameState.reduced_screen_shake else 1.0
+
 func _toggle_pause() -> void:
 	var paused := not get_tree().paused
 	get_tree().paused = paused
@@ -583,7 +586,7 @@ func _build_ball_and_badges() -> void:
 	sm.height = 0.88
 	_ball_mesh.mesh = sm
 	_ball_mesh.scale = Vector3(0.82, 0.82, 1.58)
-	_ball_mesh.material_override = _make_mat(Color8(194, 88, 12))
+	_ball_mesh.material_override = _make_mat(Color8(255, 255, 0), true, 0.65) if GameState.high_contrast_visuals else _make_mat(Color8(194, 88, 12))
 	actors_root.add_child(_ball_mesh)
 
 	var laces := MeshInstance3D.new()
@@ -2284,7 +2287,8 @@ func _sync_visuals(delta: float) -> void:
 		var diving := is_target_dive or (is_player_offense and is_c and phase == Phase.PLAY_OVER and juke_timer > 0.05)
 		rig.call("set_ring_visible", is_c)
 		if is_c:
-			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(250, 204, 21))
+			var c_col := Color8(255, 255, 0) if GameState.high_contrast_visuals else (Color8(249, 115, 22) if fire_active else Color8(250, 204, 21))
+			rig.call("set_ring_color", c_col)
 		rig.call("update_anim", delta, p["vel"], float(p["stun"]) > 0.0, diving, spinning, is_c and fire_active, _celebrating_td and is_c)
 
 	for i in range(defense.size()):
@@ -2296,9 +2300,10 @@ func _sync_visuals(delta: float) -> void:
 		var diving := (is_user and juke_timer > 0.05)
 		rig.call("set_ring_visible", is_user or is_blitz_danger)
 		if is_user:
-			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(34, 211, 238))
+			var u_col := Color8(0, 255, 255) if GameState.high_contrast_visuals else (Color8(249, 115, 22) if fire_active else Color8(34, 211, 238))
+			rig.call("set_ring_color", u_col)
 		elif is_blitz_danger:
-			rig.call("set_ring_color", Color8(239, 68, 68))
+			rig.call("set_ring_color", Color8(255, 0, 255) if GameState.high_contrast_visuals else Color8(239, 68, 68))
 		rig.call("update_anim", delta, d["vel"], float(d["stun"]) > 0.0, diving, false, is_user and fire_active, false)
 
 	var bpos: Vector3 = ball["pos"]
@@ -2406,7 +2411,7 @@ func _sync_visuals(delta: float) -> void:
 		camera.fov = lerpf(camera.fov, target_fov - _camera_fov_punch, fov_t)
 	var shake_offset := Vector3.ZERO
 	if shake_trauma > 0.0:
-		var mag := shake_trauma * shake_trauma * 1.1 * shake_strength
+		var mag := shake_trauma * shake_trauma * 1.1 * shake_strength * _get_effective_shake_scale()
 		shake_offset = Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
 	camera.position = _cam_base_pos + shake_offset
 	camera.look_at(focus + Vector3(0, 0, -10.0 if is_player_offense else 10.0), Vector3.UP)
