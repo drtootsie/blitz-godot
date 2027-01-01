@@ -43,6 +43,15 @@ enum CurseId {
 	BLOOD_PACT = 2,
 }
 
+enum TrophyId {
+	FIRST_WIN = 0,
+	LONG_BOMB = 1,
+	SACK_MASTER = 2,
+	STREAK_KING = 3,
+	HIGH_ROLLER = 4,
+	CHAMPION = 5,
+}
+
 enum WeatherPreset {
 	CLEAR = 0,
 	NIGHT = 1,
@@ -569,6 +578,20 @@ static func get_defense_play(id: int) -> Dictionary:
 	if id < 0 or id >= DEFENSE_PLAYS.size():
 		return DEFENSE_PLAYS[0]
 	return DEFENSE_PLAYS[id]
+
+const TROPHIES: Array[Dictionary] = [
+	{"id": TrophyId.FIRST_WIN, "name": "FIRST VICTORY", "desc": "WIN YOUR FIRST MATCH", "color": Color8(74, 222, 128)},
+	{"id": TrophyId.LONG_BOMB, "name": "LONG BOMB", "desc": "SCORE A 60+ YARD TOUCHDOWN", "color": Color8(56, 189, 248)},
+	{"id": TrophyId.SACK_MASTER, "name": "SACK MASTER", "desc": "RECORD 3+ SACKS IN ONE MATCH", "color": Color8(239, 68, 68)},
+	{"id": TrophyId.STREAK_KING, "name": "STREAK KING", "desc": "REACH A 3-GAME WIN STREAK", "color": Color8(249, 115, 22)},
+	{"id": TrophyId.HIGH_ROLLER, "name": "HIGH ROLLER", "desc": "SCORE 28+ POINTS IN ONE MATCH", "color": Color8(168, 85, 247)},
+	{"id": TrophyId.CHAMPION, "name": "BLITZ CHAMPION", "desc": "WIN A FULL 4-ROUND TOURNAMENT", "color": Color8(250, 204, 21)},
+]
+
+static func get_trophy(id: int) -> Dictionary:
+	if id < 0 or id >= TROPHIES.size():
+		return TROPHIES[0]
+	return TROPHIES[id]
 
 static func get_weather_preset(id: int) -> Dictionary:
 	if id < 0 or id >= WEATHER_PRESETS.size():

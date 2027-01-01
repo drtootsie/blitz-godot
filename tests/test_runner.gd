@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_career_records_and_trophy_room",
 		"test_dynamic_crowd_and_jumbotron_ticker",
 		"test_weather_stadium_presets",
 		"test_smart_defense_ai_and_audibles",
@@ -294,6 +295,39 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_career_records_and_trophy_room() -> bool:
+	assert_eq(BlitzData.TROPHIES.size(), 6, "6 trophy badges defined")
+	var gs := root.get_node_or_null("GameState")
+	gs.career_high_score = 0
+	gs.career_longest_td = 0
+	gs.career_most_sacks = 0
+	gs.career_win_streak = 0
+	gs.career_best_win_streak = 0
+	gs.unlocked_trophies.clear()
+
+	gs.record_match_result(35, 4, 72, true, false)
+	gs.record_match_result(21, 1, 30, true, false)
+	var unlocked: Array[int] = gs.record_match_result(28, 2, 45, true, true)
+	assert_eq(gs.career_high_score, 35, "career high score recorded")
+	assert_eq(gs.career_longest_td, 72, "career longest TD recorded")
+	assert_eq(gs.career_most_sacks, 4, "career most sacks recorded")
+	assert_eq(gs.career_best_win_streak, 3, "career win streak reached 3")
+	assert_eq(gs.is_trophy_unlocked(BlitzData.TrophyId.FIRST_WIN), true, "FIRST_WIN unlocked")
+	assert_eq(gs.is_trophy_unlocked(BlitzData.TrophyId.LONG_BOMB), true, "LONG_BOMB unlocked")
+	assert_eq(gs.is_trophy_unlocked(BlitzData.TrophyId.SACK_MASTER), true, "SACK_MASTER unlocked")
+	assert_eq(gs.is_trophy_unlocked(BlitzData.TrophyId.HIGH_ROLLER), true, "HIGH_ROLLER unlocked")
+	assert_eq(BlitzData.TrophyId.STREAK_KING in unlocked, true, "STREAK_KING unlocked on 3rd win")
+	assert_eq(BlitzData.TrophyId.CHAMPION in unlocked, true, "CHAMPION unlocked on championship")
+
+	var packed := load("res://scenes/ui/trophy_room_screen.tscn") as PackedScene
+	assert_eq(packed != null, true, "load trophy_room_screen.tscn")
+	var tr_node := packed.instantiate()
+	root.add_child(tr_node)
+	assert_eq("HIGH SCORE: 35" in tr_node.records_label.text, true, "TrophyRoom shows career high score")
+	assert_eq(tr_node.trophy_grid.get_child_count(), 6, "TrophyRoom renders 6 trophy cards")
+	tr_node.queue_free()
 	return true
 
 func test_dynamic_crowd_and_jumbotron_ticker() -> bool:
