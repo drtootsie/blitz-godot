@@ -14,6 +14,10 @@ func _initialize() -> void:
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
 		"test_audio_mixer_persistence",
+		"test_adaptive_crowd_ambience",
+		"test_arcade_announcer_queue",
+		"test_release_config_and_presets",
+		"test_player_rig_blitz_visuals",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -307,4 +311,96 @@ func test_audio_mixer_persistence() -> bool:
 	am.call("set_bus_volume_db", "SFX", 0.0, false)
 	am.call("set_bus_volume_db", "Ambience", 0.0, false)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+	return true
+
+func test_adaptive_crowd_ambience() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for ambience")
+	am.call("set_crowd_ambience_active", false)
+	am.call("set_crowd_ambience_active", true)
+	am.call("set_crowd_situation", 1, 35.0, 0.0)
+	var base_target: float = float(am.call("get_crowd_ambience_target"))
+	am.call("set_crowd_situation", 4, 85.0, 0.5)
+	var redzone_target: float = float(am.call("get_crowd_ambience_target"))
+	assert_eq(redzone_target > base_target + 0.4, true, "4th down red-zone swells crowd target")
+	am.call("trigger_crowd_swell", 0.35)
+	var pre_intensity: float = float(am.call("get_crowd_ambience_intensity"))
+	for _i in range(10):
+		am.call("_process", 0.05)
+	var post_intensity: float = float(am.call("get_crowd_ambience_intensity"))
+	assert_eq(post_intensity > pre_intensity, true, "crowd ambience intensity ramps smoothly toward swell target")
+	am.call("set_crowd_ambience_active", false)
+	return true
+
+func test_arcade_announcer_queue() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for announcer")
+	am.call("clear_announcer_queue")
+	am.call("queue_announcer_callout", "BOOM!")
+	assert_eq(String(am.last_announcer_line), "BOOM!", "first announcer callout dispatches immediately")
+	am.call("queue_announcer_callout", "FOURTH DOWN!")
+	am.call("queue_announcer_callout", "FOURTH DOWN!")
+	assert_eq(int(am.call("get_announcer_queue_size")), 1, "duplicate queued callout is deduplicated")
+	am.call("queue_announcer_callout", "HE'S ON FIRE!", true)
+	assert_eq(int(am.call("get_announcer_queue_size")), 2, "priority callout queues ahead")
+	am.call("_process", 0.65)
+	assert_eq(String(am.last_announcer_line), "HE'S ON FIRE!", "priority callout plays next after cooldown")
+	am.call("_process", 0.65)
+	assert_eq(String(am.last_announcer_line), "FOURTH DOWN!", "queued callout plays after cooldown")
+	am.call("play_announcer_stinger", "INTERCEPTED!")
+	assert_eq(String(am.last_announcer_line), "INTERCEPTED!", "play_announcer_stinger plays stinger")
+	return true
+
+func test_release_config_and_presets() -> bool:
+	var proj_text := FileAccess.get_file_as_string("res://project.godot")
+	assert_eq("GL Compatibility" in proj_text, true, "project.godot uses GL Compatibility")
+	var presets_text := FileAccess.get_file_as_string("res://export_presets.cfg")
+	assert_eq("Android Google TV" in presets_text and "Linux" in presets_text and "PortMaster aarch64" in presets_text, true, "export_presets.cfg defines all 3 target presets")
+	assert_eq(FileAccess.file_exists("res://RELEASE_CHECKLIST.md"), true, "RELEASE_CHECKLIST.md exists")
+	assert_eq(FileAccess.file_exists("res://scripts/verify_release.sh"), true, "scripts/verify_release.sh exists")
+	return true
+
+func test_player_rig_blitz_visuals() -> bool:
+	var rig_scene := load("res://scenes/match/player_rig.tscn") as PackedScene
+	assert_eq(rig_scene != null, true, "player_rig.tscn loads")
+	var rig := rig_scene.instantiate()
+	root.add_child(rig)
+	rig.call("_ensure_built")
+
+	# Ground contact shadow
+	assert_eq(rig._shadow != null and rig._shadow.visible, true, "PlayerRig has visible ground contact shadow")
+
+	# Glossy helmet + stripe + multi-bar facemask
+	var h_mat := rig._helmet.material_override as StandardMaterial3D
+	assert_eq(h_mat != null and h_mat.metallic >= 0.2 and h_mat.roughness <= 0.3, true, "helmet has glossy metallic StandardMaterial3D")
+	assert_eq(rig._helmet_stripe != null, true, "helmet has center stripe")
+	assert_eq(rig._facemask != null and rig._facemask.get_child_count() >= 3, true, "facemask has multi-bar cage")
+
+	# Front/back jersey number Label3D + set_jersey_number()
+	assert_eq(rig._front_number_label != null and rig._back_number_label != null, true, "front/back jersey number Label3D present")
+	rig.call("set_jersey_number", 88)
+	assert_eq(rig._front_number_label.text, "88", "front jersey number updates to 88")
+	assert_eq(rig._back_number_label.text, "88", "back jersey number updates to 88")
+
+	# Stiff-arm & hurdle animation paths run cleanly
+	rig.call("trigger_stiff_arm")
+	rig.call("update_anim", 0.016, Vector3(0.0, 0.0, -10.0), false, false, false, false, false, true, false)
+	rig.call("update_anim", 0.016, Vector3(0.0, 0.0, -10.0), false, false, false, false, false, false, true)
+	rig.queue_free()
+
+	# Match scene assigns 10 distinct jersey numbers (1-99)
+	var match_packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := match_packed.instantiate()
+	root.add_child(match_node)
+	var seen_nums: Dictionary = {}
+	for p in match_node.offense:
+		var n: int = int(p.get("num", 0))
+		assert_eq(n >= 1 and n <= 99, true, "offense jersey number in 1..99")
+		seen_nums[n] = true
+	for d in match_node.defense:
+		var n: int = int(d.get("num", 0))
+		assert_eq(n >= 1 and n <= 99, true, "defense jersey number in 1..99")
+		seen_nums[n] = true
+	assert_eq(seen_nums.size(), 10, "all 10 players have distinct jersey numbers")
+	match_node.queue_free()
 	return true
