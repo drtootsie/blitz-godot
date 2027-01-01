@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_unlockable_secret_teams_and_jersey_colors",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -280,4 +281,34 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_unlockable_secret_teams_and_jersey_colors() -> bool:
+	assert_eq(BlitzData.SECRET_TEAMS.size(), 4, "Standard + 3 secret teams defined")
+	var gs := root.get_node_or_null("GameState")
+	var pre_tokens: int = gs.trophy_tokens
+	gs.unlocked_secret_teams.clear()
+	gs.unlocked_secret_teams.append(BlitzData.SecretTeamId.STANDARD)
+	gs.selected_secret_team = BlitzData.SecretTeamId.STANDARD
+	gs.trophy_tokens = 25
+
+	assert_eq(gs.is_secret_team_unlocked(BlitzData.SecretTeamId.CYBER_TITANS), false, "Cyber Titans starts locked")
+	assert_eq(gs.try_unlock_secret_team(BlitzData.SecretTeamId.CYBER_TITANS), true, "Cyber Titans unlocks for 20 tokens")
+	assert_eq(gs.trophy_tokens, 5, "20 tokens deducted")
+	assert_eq(gs.selected_secret_team, BlitzData.SecretTeamId.CYBER_TITANS, "Cyber Titans auto-selected")
+
+	var eff: Dictionary = gs.get_effective_archetype(BlitzData.ArchetypeId.SPEEDSTER)
+	var base: Dictionary = BlitzData.get_archetype(BlitzData.ArchetypeId.SPEEDSTER)
+	assert_eq(eff["color"], Color8(34, 211, 238), "Cyber Titans jersey color applied")
+	assert_eq(float(eff["turbo_speed"]), float(base["turbo_speed"]) + 25.0, "Cyber Titans +25 speed bonus applied")
+	assert_eq(float(eff["pass_speed"]), float(base["pass_speed"]) + 40.0, "Cyber Titans +40 pass bonus applied")
+
+	var packed := load("res://scenes/ui/draft_screen.tscn") as PackedScene
+	var draft_node := packed.instantiate()
+	root.add_child(draft_node)
+	assert_eq(draft_node._teams_row.get_child_count(), 4, "DraftScreen shows 4 team/jersey options")
+	draft_node.queue_free()
+
+	gs.selected_secret_team = BlitzData.SecretTeamId.STANDARD
+	gs.trophy_tokens = pre_tokens
 	return true
