@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_kickoff_and_punt_return",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -278,6 +279,46 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_touchdown")
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
+
+	match_node.queue_free()
+	return true
+
+func test_kickoff_and_punt_return() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Kickoff return phase & callout
+	match_node._start_kickoff(true, false, 8.0)
+	assert_eq(match_node.phase, match_node.Phase.KICK_RETURN, "kickoff enters KICK_RETURN phase")
+	assert_eq(match_node.callout_label.text, "KICKOFF RETURN!", "kickoff displays KICKOFF RETURN! callout")
+	assert_eq(match_node._get_callout_color("KICKOFF RETURN!"), Color8(250, 204, 21), "KICKOFF RETURN! is gold")
+	assert_eq(match_node.offense.size(), 5, "kickoff spawns returner + 4 wedge blockers")
+
+	# Ball flight completes into returner hands, wedge AI blocks, return yardage tracked
+	match_node._step_kick_return(1.5)
+	assert_eq(match_node._kick_in_air, false, "kickoff ball caught after flight")
+	match_node.offense[0]["pos"] = Vector3(0.0, 0.0, -25.0)
+	match_node.defense[0]["pos"] = Vector3(0.0, 0.0, -24.5)
+	match_node._step_kick_return(0.016)
+	assert_eq(match_node.last_return_yds > 0, true, "return yardage tracked on tackle")
+	assert_eq(match_node.match_return_yds >= match_node.last_return_yds, true, "match_return_yds accumulates")
+
+	# Touchback when kick lands in endzone
+	match_node._start_kickoff(true, false, -3.0)
+	match_node._step_kick_return(1.5)
+	assert_eq(match_node.callout_label.text, "TOUCHBACK! BALL ON 20", "endzone kick triggers TOUCHBACK!")
+	assert_eq(match_node.los_yard, 20.0, "touchback spots ball at 20-yard line")
+	assert_eq(match_node._get_callout_color("TOUCHBACK! BALL ON 20"), Color8(56, 189, 248), "TOUCHBACK! is cyan")
+
+	# 4th-down punt when out of FG range
+	match_node.is_player_offense = true
+	match_node.phase = match_node.Phase.PRE_SNAP
+	match_node.down = 4
+	match_node.los_yard = 25.0
+	match_node._attempt_punt()
+	assert_eq(match_node.phase, match_node.Phase.KICK_RETURN, "4th-down punt enters KICK_RETURN")
+	assert_eq(match_node.callout_label.text, "PUNT RETURN!", "punt displays PUNT RETURN! callout")
 
 	match_node.queue_free()
 	return true
