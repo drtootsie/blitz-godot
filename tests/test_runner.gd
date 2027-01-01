@@ -14,6 +14,16 @@ func _initialize() -> void:
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
 		"test_expanded_playbook_and_diagrams",
+		"test_two_minute_drill_and_overtime",
+		"test_blitz_meter_and_super_moves",
+		"test_kickoff_and_punt_return",
+		"test_callout_colors_and_td_pop",
+		"test_rig_jerseys_fire_aura",
+		"test_audio_mixer_persistence",
+		"test_adaptive_crowd_ambience",
+		"test_arcade_announcer_queue",
+		"test_release_config_and_presets",
+		"test_player_rig_blitz_visuals",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -316,5 +326,296 @@ func test_expanded_playbook_and_diagrams() -> bool:
 		match_node._snap_ball()
 		match_node._step_live_play(0.05)
 	assert_eq(match_node.defense.size(), 5, "exotic defense plays step cleanly with 5 defenders")
+	match_node.queue_free()
+	return true
+
+func test_two_minute_drill_and_overtime() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Urgency banner starts hidden in Q1
+	assert_eq(match_node._urgency_banner != null, true, "urgency banner UI created")
+	assert_eq(match_node._urgency_banner.visible, false, "urgency banner hidden in Q1")
+
+	# 2-minute warning triggers in Q4 at threshold and stops clock
+	match_node.quarter = 4
+	match_node.quarter_clock = 15.1
+	match_node._snap_ball()
+	match_node._step_live_play(0.2)
+	assert_eq(match_node._two_min_warned_q4, true, "Q4 2-minute warning triggered")
+	assert_eq(match_node.clock_stopped, true, "2-minute warning stops clock")
+	assert_eq(match_node.callout_label.text, "2-MINUTE WARNING!", "2-minute warning callout shown")
+	match_node._update_hud()
+	assert_eq(match_node._urgency_banner.visible, true, "urgency banner visible during 2-minute drill")
+
+	# Out-of-bounds stops clock
+	match_node._setup_play()
+	match_node._snap_ball()
+	assert_eq(match_node.clock_stopped, false, "snap restarts clock")
+	match_node._handle_out_of_bounds(Vector3(26.5, 0.0, -35.0))
+	assert_eq(match_node.clock_stopped, true, "out of bounds stops clock")
+
+	# Sudden-death overtime if tied when Q4 expires, and FG wins immediately in OT
+	match_node.quarter = 4
+	match_node.player_score = 14
+	match_node.cpu_score = 14
+	match_node._advance_quarter()
+	assert_eq(match_node.quarter, 5, "tied Q4 enters Sudden Death OT")
+	assert_eq(match_node.callout_label.text, "OVERTIME! NEXT SCORE WINS!", "OT callout shown")
+	match_node.is_player_offense = true
+	match_node.phase = match_node.Phase.PRE_SNAP
+	match_node.down = 4
+	match_node.los_yard = 65.0
+	match_node._attempt_field_goal()
+	match_node._fg_cursor = 0.50
+	match_node._lock_fg_kick()
+	match_node._step_fg_kick(1.2)
+	assert_eq(match_node.phase, match_node.Phase.MATCH_OVER, "sudden-death OT FG ends match immediately")
+	assert_eq(match_node.player_score, 17, "OT FG awards +3 to win")
+	match_node.queue_free()
+	return true
+
+func test_blitz_meter_and_super_moves() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# HUD Blitz meter bar exists and starts at 0
+	assert_eq(match_node._blitz_bar != null, true, "Blitz meter HUD bar created")
+	assert_eq(match_node.blitz_meter, 0.0, "Blitz meter starts at 0")
+
+	# Passive regen during live play
+	match_node._snap_ball()
+	match_node._step_live_play(1.0)
+	assert_eq(match_node.blitz_meter > 0.0, true, "Blitz meter passively regens during live play")
+
+	# Big-play charge
+	var before_big: float = match_node.blitz_meter
+	match_node._register_big_play("CAUGHT!")
+	assert_eq(match_node.blitz_meter > before_big, true, "Big play charges Blitz meter")
+
+	# SUPER BLITZ! activation when full
+	match_node.blitz_meter = 100.0
+	var base_spd: float = match_node._get_user_speed(true)
+	assert_eq(match_node._activate_super_blitz(), true, "SUPER BLITZ! activates when full")
+	assert_eq(match_node.blitz_meter, 0.0, "SUPER BLITZ! consumes meter")
+	assert_eq(match_node.super_blitz_timer > 0.0, true, "SUPER BLITZ! sets active timer")
+	assert_eq(match_node._get_user_speed(true) > base_spd, true, "SUPER BLITZ! boosts user speed")
+	assert_eq(match_node.callout_label.text, "SUPER BLITZ!", "SUPER BLITZ! shows callout")
+
+	# MEGA DIVE! activation when full
+	match_node.super_blitz_timer = 0.0
+	match_node.blitz_meter = 100.0
+	assert_eq(match_node._activate_mega_dive(Vector3(0.0, 0.0, -1.0)), true, "MEGA DIVE! activates when full")
+	assert_eq(match_node.blitz_meter, 0.0, "MEGA DIVE! consumes meter")
+	assert_eq(match_node.mega_dive_timer > 0.0, true, "MEGA DIVE! sets active timer")
+	assert_eq(match_node.callout_label.text, "MEGA DIVE!", "MEGA DIVE! shows callout")
+	match_node.queue_free()
+	return true
+
+func test_kickoff_and_punt_return() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Kickoff return phase & callout
+	match_node._start_kickoff(true, false, 8.0)
+	assert_eq(match_node.phase, match_node.Phase.KICK_RETURN, "kickoff enters KICK_RETURN phase")
+	assert_eq(match_node.callout_label.text, "KICKOFF RETURN!", "kickoff displays KICKOFF RETURN! callout")
+	assert_eq(match_node._get_callout_color("KICKOFF RETURN!"), Color8(250, 204, 21), "KICKOFF RETURN! is gold")
+	assert_eq(match_node.offense.size(), 5, "kickoff spawns returner + 4 wedge blockers")
+
+	# Ball flight completes into returner hands, wedge AI blocks, return yardage tracked
+	match_node._step_kick_return(1.5)
+	assert_eq(match_node._kick_in_air, false, "kickoff ball caught after flight")
+	match_node.offense[0]["pos"] = Vector3(0.0, 0.0, -25.0)
+	match_node.defense[0]["pos"] = Vector3(0.0, 0.0, -24.5)
+	match_node._step_kick_return(0.016)
+	assert_eq(match_node.last_return_yds > 0, true, "return yardage tracked on tackle")
+	assert_eq(match_node.match_return_yds >= match_node.last_return_yds, true, "match_return_yds accumulates")
+
+	# Touchback when kick lands in endzone
+	match_node._start_kickoff(true, false, -3.0)
+	match_node._step_kick_return(1.5)
+	assert_eq(match_node.callout_label.text, "TOUCHBACK! BALL ON 20", "endzone kick triggers TOUCHBACK!")
+	assert_eq(match_node.los_yard, 20.0, "touchback spots ball at 20-yard line")
+	assert_eq(match_node._get_callout_color("TOUCHBACK! BALL ON 20"), Color8(56, 189, 248), "TOUCHBACK! is cyan")
+
+	# 4th-down punt when out of FG range
+	match_node.is_player_offense = true
+	match_node.phase = match_node.Phase.PRE_SNAP
+	match_node.down = 4
+	match_node.los_yard = 25.0
+	match_node._attempt_punt()
+	assert_eq(match_node.phase, match_node.Phase.KICK_RETURN, "4th-down punt enters KICK_RETURN")
+	assert_eq(match_node.callout_label.text, "PUNT RETURN!", "punt displays PUNT RETURN! callout")
+	match_node.queue_free()
+	return true
+
+func test_callout_colors_and_td_pop() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Color-coded callout verification across all 3 event tiers
+	assert_eq(match_node._get_callout_color("FIRST DOWN!"), Color8(250, 204, 21), "First down callout is gold")
+	assert_eq(match_node._get_callout_color("HE'S ON FIRE!"), Color8(250, 204, 21), "On Fire callout is gold")
+	assert_eq(match_node._get_callout_color("EVADE!"), Color8(56, 189, 248), "Evade callout is cyan")
+	assert_eq(match_node._get_callout_color("DIVING CATCH!"), Color8(56, 189, 248), "Diving catch callout is cyan")
+	assert_eq(match_node._get_callout_color("BROKEN TACKLE!"), Color8(56, 189, 248), "Broken tackle callout is cyan")
+	assert_eq(match_node._get_callout_color("FUMBLE! LOOSE BALL!"), Color8(248, 113, 113), "Fumble callout is red")
+	assert_eq(match_node._get_callout_color("LATE HIT! NO FLAGS ALLOWED!"), Color8(248, 113, 113), "Late hit callout is red")
+
+	# 1st-down line pulse & Jumbotron border flash on big plays
+	match_node._pulse_first_down()
+	assert_eq(match_node._fd_flash_timer > 0.0, true, "1st-down pulse activates flash timer")
+	assert_eq(match_node._fd_marker.scale.z > 1.5, true, "1st-down pulse scales marker")
+	match_node._jumbotron_flash_timer = 0.0
+	match_node._register_big_play("CAUGHT!")
+	assert_eq(match_node._jumbotron_flash_timer > 0.0, true, "big play flashes Jumbotron border")
+
+	# TD endzone celebration & fireworks particles
+	var before_children: int = match_node.actors_root.get_child_count()
+	var fw_count: int = match_node._spawn_td_fireworks(Vector3(0.0, 0.0, -102.0))
+	assert_eq(fw_count, 4, "TD fireworks spawns 4 particle emitters")
+	assert_eq(match_node.actors_root.get_child_count() >= before_children + 4, true, "fireworks added to actors_root")
+	match_node._celebrating_td = false
+	match_node._score_touchdown(true)
+	assert_eq(match_node._celebrating_td, true, "TD sets celebration state")
+	match_node.queue_free()
+	return true
+
+func test_rig_jerseys_fire_aura() -> bool:
+	var rig := PlayerRig.new()
+	root.add_child(rig)
+	rig.set_jersey_number(88)
+	assert_eq(rig.get_jersey_number(), 88, "jersey number stored on PlayerRig")
+	assert_eq(rig._front_number_label.text, "88", "front jersey label shows 88")
+	assert_eq(rig._back_number_label.text, "88", "back jersey label shows 88")
+	rig.update_anim(0.016, Vector3.ZERO, false, false, false, true, false, false, false, false)
+	assert_eq(rig._fire_aura.visible, true, "On-Fire aura visible when on_fire=true")
+	assert_eq(rig._fire_tongues.size() >= 4, true, "On-Fire flame tongues populated")
+	rig.update_anim(0.016, Vector3.ZERO, false, false, false, false, false, false, false, true)
+	assert_eq(rig._fire_aura.visible, false, "On-Fire aura hides when on_fire=false")
+	assert_eq(rig._body_pivot.rotation.x <= -0.15, true, "winded bob applies forward hunch")
+	rig.queue_free()
+	return true
+
+func test_audio_mixer_persistence() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for mixer")
+	var test_path := "user://test_blitz_settings.json"
+	am.call("set_bus_volume_db", "Master", -6.0, false)
+	am.call("set_bus_volume_db", "SFX", -12.0, false)
+	am.call("set_bus_volume_db", "Ambience", -18.0, false)
+	assert_eq(is_equal_approx(float(am.call("get_master_volume_db")), -6.0), true, "Master dB stored")
+	assert_eq(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"SFX")), -12.0), true, "SFX bus dB applied to AudioServer")
+	assert_eq(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Ambience")), -18.0), true, "Ambience bus dB applied to AudioServer")
+	assert_eq(bool(am.call("save_settings", test_path)), true, "save_settings writes JSON")
+	am.call("set_bus_volume_db", "Master", 0.0, false)
+	am.call("set_bus_volume_db", "SFX", 0.0, false)
+	am.call("set_bus_volume_db", "Ambience", 0.0, false)
+	assert_eq(bool(am.call("load_settings", test_path)), true, "load_settings restores JSON")
+	assert_eq(is_equal_approx(float(am.call("get_master_volume_db")), -6.0), true, "Master dB restored from JSON")
+	assert_eq(is_equal_approx(float(am.call("get_sfx_volume_db")), -12.0), true, "SFX dB restored from JSON")
+	assert_eq(is_equal_approx(float(am.call("get_ambience_volume_db")), -18.0), true, "Ambience dB restored from JSON")
+	am.call("set_bus_volume_db", "SFX", -99.0, false)
+	assert_eq(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX")), true, "min volume mutes bus")
+	am.call("set_bus_volume_db", "Master", 0.0, false)
+	am.call("set_bus_volume_db", "SFX", 0.0, false)
+	am.call("set_bus_volume_db", "Ambience", 0.0, false)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+	return true
+
+func test_adaptive_crowd_ambience() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for ambience")
+	am.call("set_crowd_ambience_active", false)
+	am.call("set_crowd_ambience_active", true)
+	am.call("set_crowd_situation", 1, 35.0, 0.0)
+	var base_target: float = float(am.call("get_crowd_ambience_target"))
+	am.call("set_crowd_situation", 4, 85.0, 0.5)
+	var redzone_target: float = float(am.call("get_crowd_ambience_target"))
+	assert_eq(redzone_target > base_target + 0.4, true, "4th down red-zone swells crowd target")
+	am.call("trigger_crowd_swell", 0.35)
+	var pre_intensity: float = float(am.call("get_crowd_ambience_intensity"))
+	for _i in range(10):
+		am.call("_process", 0.05)
+	var post_intensity: float = float(am.call("get_crowd_ambience_intensity"))
+	assert_eq(post_intensity > pre_intensity, true, "crowd ambience intensity ramps smoothly toward swell target")
+	am.call("set_crowd_ambience_active", false)
+	return true
+
+func test_arcade_announcer_queue() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for announcer")
+	am.call("clear_announcer_queue")
+	am.call("queue_announcer_callout", "BOOM!")
+	assert_eq(String(am.last_announcer_line), "BOOM!", "first announcer callout dispatches immediately")
+	am.call("queue_announcer_callout", "FOURTH DOWN!")
+	am.call("queue_announcer_callout", "FOURTH DOWN!")
+	assert_eq(int(am.call("get_announcer_queue_size")), 1, "duplicate queued callout is deduplicated")
+	am.call("queue_announcer_callout", "HE'S ON FIRE!", true)
+	assert_eq(int(am.call("get_announcer_queue_size")), 2, "priority callout queues ahead")
+	am.call("_process", 0.65)
+	assert_eq(String(am.last_announcer_line), "HE'S ON FIRE!", "priority callout plays next after cooldown")
+	am.call("_process", 0.65)
+	assert_eq(String(am.last_announcer_line), "FOURTH DOWN!", "queued callout plays after cooldown")
+	am.call("play_announcer_stinger", "INTERCEPTED!")
+	assert_eq(String(am.last_announcer_line), "INTERCEPTED!", "play_announcer_stinger plays stinger")
+	return true
+
+func test_release_config_and_presets() -> bool:
+	var proj_text := FileAccess.get_file_as_string("res://project.godot")
+	assert_eq("GL Compatibility" in proj_text, true, "project.godot uses GL Compatibility")
+	var presets_text := FileAccess.get_file_as_string("res://export_presets.cfg")
+	assert_eq("Android Google TV" in presets_text and "Linux" in presets_text and "PortMaster aarch64" in presets_text, true, "export_presets.cfg defines all 3 target presets")
+	assert_eq(FileAccess.file_exists("res://RELEASE_CHECKLIST.md"), true, "RELEASE_CHECKLIST.md exists")
+	assert_eq(FileAccess.file_exists("res://scripts/verify_release.sh"), true, "scripts/verify_release.sh exists")
+	return true
+
+func test_player_rig_blitz_visuals() -> bool:
+	var rig_scene := load("res://scenes/match/player_rig.tscn") as PackedScene
+	assert_eq(rig_scene != null, true, "player_rig.tscn loads")
+	var rig := rig_scene.instantiate()
+	root.add_child(rig)
+	rig.call("_ensure_built")
+
+	# Ground contact shadow
+	assert_eq(rig._shadow != null and rig._shadow.visible, true, "PlayerRig has visible ground contact shadow")
+
+	# Glossy helmet + stripe + multi-bar facemask
+	var h_mat := rig._helmet.material_override as StandardMaterial3D
+	assert_eq(h_mat != null and h_mat.metallic >= 0.2 and h_mat.roughness <= 0.3, true, "helmet has glossy metallic StandardMaterial3D")
+	assert_eq(rig._helmet_stripe != null, true, "helmet has center stripe")
+	assert_eq(rig._facemask != null and rig._facemask.get_child_count() >= 3, true, "facemask has multi-bar cage")
+
+	# Front/back jersey number Label3D + set_jersey_number()
+	assert_eq(rig._front_number_label != null and rig._back_number_label != null, true, "front/back jersey number Label3D present")
+	rig.call("set_jersey_number", 88)
+	assert_eq(rig._front_number_label.text, "88", "front jersey number updates to 88")
+	assert_eq(rig._back_number_label.text, "88", "back jersey number updates to 88")
+
+	# Stiff-arm & hurdle animation paths run cleanly
+	rig.call("trigger_stiff_arm")
+	rig.call("update_anim", 0.016, Vector3(0.0, 0.0, -10.0), false, false, false, false, false, true, false)
+	rig.call("update_anim", 0.016, Vector3(0.0, 0.0, -10.0), false, false, false, false, false, false, true)
+	rig.queue_free()
+
+	# Match scene assigns 10 distinct jersey numbers (1-99)
+	var match_packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := match_packed.instantiate()
+	root.add_child(match_node)
+	var seen_nums: Dictionary = {}
+	for p in match_node.offense:
+		var n: int = int(p.get("num", 0))
+		assert_eq(n >= 1 and n <= 99, true, "offense jersey number in 1..99")
+		seen_nums[n] = true
+	for d in match_node.defense:
+		var n: int = int(d.get("num", 0))
+		assert_eq(n >= 1 and n <= 99, true, "defense jersey number in 1..99")
+		seen_nums[n] = true
+	assert_eq(seen_nums.size(), 10, "all 10 players have distinct jersey numbers")
 	match_node.queue_free()
 	return true
