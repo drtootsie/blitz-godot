@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_release_config_and_presets",
 		"test_player_rig_blitz_visuals",
 	]:
 		if call(t) != true:
@@ -281,6 +282,15 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_release_config_and_presets() -> bool:
+	var proj_text := FileAccess.get_file_as_string("res://project.godot")
+	assert_eq("GL Compatibility" in proj_text, true, "project.godot uses GL Compatibility")
+	var presets_text := FileAccess.get_file_as_string("res://export_presets.cfg")
+	assert_eq("Android Google TV" in presets_text and "Linux" in presets_text and "PortMaster aarch64" in presets_text, true, "export_presets.cfg defines all 3 target presets")
+	assert_eq(FileAccess.file_exists("res://RELEASE_CHECKLIST.md"), true, "RELEASE_CHECKLIST.md exists")
+	assert_eq(FileAccess.file_exists("res://scripts/verify_release.sh"), true, "scripts/verify_release.sh exists")
 	return true
 
 func test_player_rig_blitz_visuals() -> bool:
