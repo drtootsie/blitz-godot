@@ -43,6 +43,13 @@ enum CurseId {
 	BLOOD_PACT = 2,
 }
 
+enum SecretTeamId {
+	STANDARD = 0,
+	CYBER_TITANS = 1,
+	BONE_CRUSHERS = 2,
+	SOLAR_FLARES = 3,
+}
+
 enum TrophyId {
 	FIRST_WIN = 0,
 	LONG_BOMB = 1,
@@ -578,6 +585,18 @@ static func get_defense_play(id: int) -> Dictionary:
 	if id < 0 or id >= DEFENSE_PLAYS.size():
 		return DEFENSE_PLAYS[0]
 	return DEFENSE_PLAYS[id]
+
+const SECRET_TEAMS: Array[Dictionary] = [
+	{"id": SecretTeamId.STANDARD, "name": "STANDARD SQUAD", "desc": "ARCHETYPE DEFAULT JERSEY", "color": Color8(148, 163, 184), "speed_bonus": 0.0, "pass_bonus": 0.0, "tackle_bonus": 0.0, "unlock_cost": 0},
+	{"id": SecretTeamId.CYBER_TITANS, "name": "CYBER TITANS", "desc": "+25 SPD / +40 PASS", "color": Color8(34, 211, 238), "speed_bonus": 25.0, "pass_bonus": 40.0, "tackle_bonus": 0.0, "unlock_cost": 20},
+	{"id": SecretTeamId.BONE_CRUSHERS, "name": "BONE CRUSHERS", "desc": "+35% TACKLE FORCE", "color": Color8(226, 232, 240), "speed_bonus": 0.0, "pass_bonus": 0.0, "tackle_bonus": 0.35, "unlock_cost": 30},
+	{"id": SecretTeamId.SOLAR_FLARES, "name": "SOLAR FLARES", "desc": "+30 SPD / +60 PASS / +15% HIT", "color": Color8(251, 146, 60), "speed_bonus": 30.0, "pass_bonus": 60.0, "tackle_bonus": 0.15, "unlock_cost": 40},
+]
+
+static func get_secret_team(id: int) -> Dictionary:
+	if id < 0 or id >= SECRET_TEAMS.size():
+		return SECRET_TEAMS[0]
+	return SECRET_TEAMS[id]
 
 const TROPHIES: Array[Dictionary] = [
 	{"id": TrophyId.FIRST_WIN, "name": "FIRST VICTORY", "desc": "WIN YOUR FIRST MATCH", "color": Color8(74, 222, 128)},

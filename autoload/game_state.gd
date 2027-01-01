@@ -14,6 +14,10 @@ var unlocked_archetypes: Array[int] = [
 	BlitzData.ArchetypeId.SHARPSHOOTER,
 	BlitzData.ArchetypeId.PLAYMAKER,
 ]
+var unlocked_secret_teams: Array[int] = [
+	BlitzData.SecretTeamId.STANDARD,
+]
+var selected_secret_team: int = BlitzData.SecretTeamId.STANDARD
 var runs_won: int = 0
 var total_touchdowns: int = 0
 var total_late_hits: int = 0
@@ -65,11 +69,19 @@ func load_meta() -> void:
 		unlocked_archetypes.clear()
 		for item in saved_unlocked:
 			unlocked_archetypes.append(int(item))
+	var saved_teams: Array = data.get("unlocked_secret_teams", [])
+	if not saved_teams.is_empty():
+		unlocked_secret_teams.clear()
+		for tid in saved_teams:
+			unlocked_secret_teams.append(int(tid))
+	selected_secret_team = int(data.get("selected_secret_team", BlitzData.SecretTeamId.STANDARD))
 
 func save_meta() -> void:
 	var data := {
 		"trophy_tokens": trophy_tokens,
 		"unlocked_archetypes": unlocked_archetypes,
+		"unlocked_secret_teams": unlocked_secret_teams,
+		"selected_secret_team": selected_secret_team,
 		"runs_won": runs_won,
 		"total_touchdowns": total_touchdowns,
 		"total_late_hits": total_late_hits,
@@ -165,6 +177,39 @@ func advance_round(won: bool) -> void:
 
 func is_run_complete() -> bool:
 	return current_round >= TOTAL_ROUNDS
+
+func is_secret_team_unlocked(team_id: int) -> bool:
+	return team_id in unlocked_secret_teams
+
+func try_unlock_secret_team(team_id: int) -> bool:
+	if is_secret_team_unlocked(team_id):
+		return true
+	var spec: Dictionary = BlitzData.get_secret_team(team_id)
+	var cost: int = int(spec.get("unlock_cost", 0))
+	if trophy_tokens < cost:
+		return false
+	trophy_tokens -= cost
+	unlocked_secret_teams.append(team_id)
+	selected_secret_team = team_id
+	save_meta()
+	return true
+
+func select_secret_team(team_id: int) -> void:
+	if is_secret_team_unlocked(team_id):
+		selected_secret_team = team_id
+		save_meta()
+
+func get_effective_archetype(arch_id: int) -> Dictionary:
+	var base: Dictionary = BlitzData.get_archetype(arch_id).duplicate()
+	if selected_secret_team != BlitzData.SecretTeamId.STANDARD and is_secret_team_unlocked(selected_secret_team):
+		var team_spec: Dictionary = BlitzData.get_secret_team(selected_secret_team)
+		base["color"] = team_spec["color"]
+		base["base_speed"] = float(base.get("base_speed", 300.0)) + float(team_spec.get("speed_bonus", 0.0))
+		base["turbo_speed"] = float(base.get("turbo_speed", 450.0)) + float(team_spec.get("speed_bonus", 0.0))
+		base["pass_speed"] = float(base.get("pass_speed", 700.0)) + float(team_spec.get("pass_bonus", 0.0))
+		base["tackle_force"] = float(base.get("tackle_force", 1.0)) + float(team_spec.get("tackle_bonus", 0.0))
+		base["secret_team_name"] = String(team_spec.get("name", ""))
+	return base
 
 func is_trophy_unlocked(trophy_id: int) -> bool:
 	return trophy_id in unlocked_trophies

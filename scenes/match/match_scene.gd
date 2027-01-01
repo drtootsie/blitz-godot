@@ -282,7 +282,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_flip_input()
 	_ensure_playbook_scroll()
-	_arch_spec = BlitzData.get_archetype(GameState.selected_archetype)
+	_arch_spec = GameState.get_effective_archetype(GameState.selected_archetype)
 	_opp_spec = GameState.get_current_opponent()
 	_build_3d_stadium()
 	_build_ball_and_badges()
