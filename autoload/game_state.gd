@@ -14,9 +14,21 @@ var unlocked_archetypes: Array[int] = [
 	BlitzData.ArchetypeId.SHARPSHOOTER,
 	BlitzData.ArchetypeId.PLAYMAKER,
 ]
+var unlocked_secret_teams: Array[int] = [
+	BlitzData.SecretTeamId.STANDARD,
+]
+var selected_secret_team: int = BlitzData.SecretTeamId.STANDARD
 var runs_won: int = 0
 var total_touchdowns: int = 0
 var total_late_hits: int = 0
+var difficulty: int = BlitzData.DifficultyId.PRO
+var rumble_enabled: bool = true
+var career_high_score: int = 0
+var career_longest_td: int = 0
+var career_most_sacks: int = 0
+var career_win_streak: int = 0
+var career_best_win_streak: int = 0
+var unlocked_trophies: Array[int] = []
 
 # Active Run State
 var is_two_player: bool = false
@@ -46,19 +58,46 @@ func load_meta() -> void:
 	runs_won = int(data.get("runs_won", 0))
 	total_touchdowns = int(data.get("total_touchdowns", 0))
 	total_late_hits = int(data.get("total_late_hits", 0))
+	difficulty = clampi(int(data.get("difficulty", BlitzData.DifficultyId.PRO)), 0, BlitzData.DIFFICULTIES.size() - 1)
+	rumble_enabled = bool(data.get("rumble_enabled", true))
+	career_high_score = int(data.get("career_high_score", 0))
+	career_longest_td = int(data.get("career_longest_td", 0))
+	career_most_sacks = int(data.get("career_most_sacks", 0))
+	career_win_streak = int(data.get("career_win_streak", 0))
+	career_best_win_streak = int(data.get("career_best_win_streak", 0))
+	var saved_trophies: Array = data.get("unlocked_trophies", [])
+	unlocked_trophies.clear()
+	for tid in saved_trophies:
+		unlocked_trophies.append(int(tid))
 	var saved_unlocked: Array = data.get("unlocked_archetypes", [])
 	if not saved_unlocked.is_empty():
 		unlocked_archetypes.clear()
 		for item in saved_unlocked:
 			unlocked_archetypes.append(int(item))
+	var saved_teams: Array = data.get("unlocked_secret_teams", [])
+	if not saved_teams.is_empty():
+		unlocked_secret_teams.clear()
+		for tid in saved_teams:
+			unlocked_secret_teams.append(int(tid))
+	selected_secret_team = int(data.get("selected_secret_team", BlitzData.SecretTeamId.STANDARD))
 
 func save_meta() -> void:
 	var data := {
 		"trophy_tokens": trophy_tokens,
 		"unlocked_archetypes": unlocked_archetypes,
+		"unlocked_secret_teams": unlocked_secret_teams,
+		"selected_secret_team": selected_secret_team,
 		"runs_won": runs_won,
 		"total_touchdowns": total_touchdowns,
 		"total_late_hits": total_late_hits,
+		"difficulty": difficulty,
+		"rumble_enabled": rumble_enabled,
+		"career_high_score": career_high_score,
+		"career_longest_td": career_longest_td,
+		"career_most_sacks": career_most_sacks,
+		"career_win_streak": career_win_streak,
+		"career_best_win_streak": career_best_win_streak,
+		"unlocked_trophies": unlocked_trophies,
 	}
 	var f := FileAccess.open(META_SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -146,6 +185,84 @@ func advance_round(won: bool) -> void:
 
 func is_run_complete() -> bool:
 	return current_round >= TOTAL_ROUNDS
+
+func set_difficulty(diff_id: int) -> void:
+	difficulty = clampi(diff_id, 0, BlitzData.DIFFICULTIES.size() - 1)
+	save_meta()
+
+func set_rumble_enabled(enabled: bool) -> void:
+	rumble_enabled = enabled
+	save_meta()
+
+func get_difficulty_spec() -> Dictionary:
+	return BlitzData.get_difficulty(difficulty)
+
+func is_secret_team_unlocked(team_id: int) -> bool:
+	return team_id in unlocked_secret_teams
+
+func try_unlock_secret_team(team_id: int) -> bool:
+	if is_secret_team_unlocked(team_id):
+		return true
+	var spec: Dictionary = BlitzData.get_secret_team(team_id)
+	var cost: int = int(spec.get("unlock_cost", 0))
+	if trophy_tokens < cost:
+		return false
+	trophy_tokens -= cost
+	unlocked_secret_teams.append(team_id)
+	selected_secret_team = team_id
+	save_meta()
+	return true
+
+func select_secret_team(team_id: int) -> void:
+	if is_secret_team_unlocked(team_id):
+		selected_secret_team = team_id
+		save_meta()
+
+func get_effective_archetype(arch_id: int) -> Dictionary:
+	var base: Dictionary = BlitzData.get_archetype(arch_id).duplicate()
+	if selected_secret_team != BlitzData.SecretTeamId.STANDARD and is_secret_team_unlocked(selected_secret_team):
+		var team_spec: Dictionary = BlitzData.get_secret_team(selected_secret_team)
+		base["color"] = team_spec["color"]
+		base["base_speed"] = float(base.get("base_speed", 300.0)) + float(team_spec.get("speed_bonus", 0.0))
+		base["turbo_speed"] = float(base.get("turbo_speed", 450.0)) + float(team_spec.get("speed_bonus", 0.0))
+		base["pass_speed"] = float(base.get("pass_speed", 700.0)) + float(team_spec.get("pass_bonus", 0.0))
+		base["tackle_force"] = float(base.get("tackle_force", 1.0)) + float(team_spec.get("tackle_bonus", 0.0))
+		base["secret_team_name"] = String(team_spec.get("name", ""))
+	return base
+
+func is_trophy_unlocked(trophy_id: int) -> bool:
+	return trophy_id in unlocked_trophies
+
+func unlock_trophy(trophy_id: int) -> bool:
+	if trophy_id in unlocked_trophies:
+		return false
+	unlocked_trophies.append(trophy_id)
+	return true
+
+func record_match_result(p_score: int, sacks: int, longest_td: int, won: bool, is_champ: bool) -> Array[int]:
+	career_high_score = maxi(career_high_score, p_score)
+	career_longest_td = maxi(career_longest_td, longest_td)
+	career_most_sacks = maxi(career_most_sacks, sacks)
+	if won:
+		career_win_streak += 1
+		career_best_win_streak = maxi(career_best_win_streak, career_win_streak)
+	else:
+		career_win_streak = 0
+	var newly_unlocked: Array[int] = []
+	if won and unlock_trophy(BlitzData.TrophyId.FIRST_WIN):
+		newly_unlocked.append(BlitzData.TrophyId.FIRST_WIN)
+	if longest_td >= 60 and unlock_trophy(BlitzData.TrophyId.LONG_BOMB):
+		newly_unlocked.append(BlitzData.TrophyId.LONG_BOMB)
+	if sacks >= 3 and unlock_trophy(BlitzData.TrophyId.SACK_MASTER):
+		newly_unlocked.append(BlitzData.TrophyId.SACK_MASTER)
+	if career_best_win_streak >= 3 and unlock_trophy(BlitzData.TrophyId.STREAK_KING):
+		newly_unlocked.append(BlitzData.TrophyId.STREAK_KING)
+	if p_score >= 28 and unlock_trophy(BlitzData.TrophyId.HIGH_ROLLER):
+		newly_unlocked.append(BlitzData.TrophyId.HIGH_ROLLER)
+	if is_champ and won and unlock_trophy(BlitzData.TrophyId.CHAMPION):
+		newly_unlocked.append(BlitzData.TrophyId.CHAMPION)
+	save_meta()
+	return newly_unlocked
 
 func request_screen(screen_name: String) -> void:
 	screen_requested.emit(screen_name)
