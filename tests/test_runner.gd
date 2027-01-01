@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_rig_jerseys_fire_aura",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -280,4 +281,20 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_rig_jerseys_fire_aura() -> bool:
+	var rig := PlayerRig.new()
+	root.add_child(rig)
+	rig.set_jersey_number(88)
+	assert_eq(rig.get_jersey_number(), 88, "jersey number stored on PlayerRig")
+	assert_eq(rig._jersey_front_label.text, "88", "front jersey label shows 88")
+	assert_eq(rig._jersey_back_label.text, "88", "back jersey label shows 88")
+	rig.update_anim(0.016, Vector3.ZERO, false, false, false, true, false, false)
+	assert_eq(rig._fire_aura.visible, true, "On-Fire aura visible when on_fire=true")
+	assert_eq(rig._fire_tongues.size() >= 4, true, "On-Fire flame tongues populated")
+	rig.update_anim(0.016, Vector3.ZERO, false, false, false, false, false, true)
+	assert_eq(rig._fire_aura.visible, false, "On-Fire aura hides when on_fire=false")
+	assert_eq(rig._body_pivot.rotation.x <= -0.15, true, "winded bob applies forward hunch")
+	rig.queue_free()
 	return true

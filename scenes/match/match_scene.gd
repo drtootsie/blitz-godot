@@ -860,9 +860,12 @@ func _setup_play() -> void:
 		{"pos": Vector3(-6.0, 0.0, los_z - 1.8 * dir), "role": "TE", "tag": "[B]"},
 		{"pos": Vector3(5.0, 0.0, los_z - 5.2 * dir), "role": "RB", "tag": "RB"},
 	]
-	for sp in off_spawns:
+	var off_nums: Array[int] = [12, 81, 88, 84, 24]
+	for idx in range(off_spawns.size()):
+		var sp: Dictionary = off_spawns[idx]
 		var rig := _create_player_node(off_col)
 		rig.position = sp["pos"]
+		rig.call("set_jersey_number", off_nums[idx])
 		offense.append({"pos": sp["pos"], "spawn": sp["pos"], "wp_idx": 0, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "role": sp["role"], "tag": sp["tag"], "stun": 0.0, "node": rig})
 
 	var def_spawns: Array[Vector3] = [
@@ -872,9 +875,12 @@ func _setup_play() -> void:
 		Vector3(13.0, 0.0, los_z + 5.8 * dir),
 		Vector3(0.0, 0.0, los_z + 12.0 * dir),
 	]
-	for dpos in def_spawns:
+	var def_nums: Array[int] = [55, 99, 21, 24, 42]
+	for idx in range(def_spawns.size()):
+		var dpos: Vector3 = def_spawns[idx]
 		var rig := _create_player_node(def_col)
 		rig.position = dpos
+		rig.call("set_jersey_number", def_nums[idx])
 		defense.append({"pos": dpos, "spawn": dpos, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "stun": 0.0, "node": rig})
 
 	ball["pos"] = offense[0]["pos"] + Vector3(0, 1.3, 0)
@@ -2285,7 +2291,7 @@ func _sync_visuals(delta: float) -> void:
 		rig.call("set_ring_visible", is_c)
 		if is_c:
 			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(250, 204, 21))
-		rig.call("update_anim", delta, p["vel"], float(p["stun"]) > 0.0, diving, spinning, is_c and fire_active, _celebrating_td and is_c)
+		rig.call("update_anim", delta, p["vel"], float(p["stun"]) > 0.0, diving, spinning, is_c and fire_active, _celebrating_td and is_c, is_player_offense and is_c and turbo <= 20.0)
 
 	for i in range(defense.size()):
 		var d: Dictionary = defense[i]
@@ -2299,7 +2305,7 @@ func _sync_visuals(delta: float) -> void:
 			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(34, 211, 238))
 		elif is_blitz_danger:
 			rig.call("set_ring_color", Color8(239, 68, 68))
-		rig.call("update_anim", delta, d["vel"], float(d["stun"]) > 0.0, diving, false, is_user and fire_active, false)
+		rig.call("update_anim", delta, d["vel"], float(d["stun"]) > 0.0, diving, false, is_user and fire_active, false, is_user and turbo <= 20.0)
 
 	var bpos: Vector3 = ball["pos"]
 	_ball_mesh.position = bpos

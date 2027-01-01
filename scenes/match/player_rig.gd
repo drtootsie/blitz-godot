@@ -13,6 +13,10 @@ var _right_arm: Node3D
 var _left_leg: Node3D
 var _right_leg: Node3D
 var _fire_aura: MeshInstance3D
+var _fire_tongues: Array[MeshInstance3D] = []
+var _jersey_front_label: Label3D
+var _jersey_back_label: Label3D
+var _jersey_number: int = 0
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
 var _indicator_arrow: MeshInstance3D
@@ -72,6 +76,12 @@ func _ensure_built() -> void:
 	_add_part(_body_pivot, Vector3(1.38, 0.34, 0.72), Vector3(0.0, 0.78, 0.0), _pad_mat)
 	_add_part(_body_pivot, Vector3(1.32, 0.28, 0.68), Vector3(0.0, 0.80, 0.0), _jersey_mat)
 
+	# Procedural Jersey Number Labels (Front & Back)
+	_jersey_front_label = _make_jersey_label(Vector3(0.0, 0.44, -0.32), Vector3(0.0, 180.0, 0.0))
+	_jersey_back_label = _make_jersey_label(Vector3(0.0, 0.44, 0.32), Vector3.ZERO)
+	_body_pivot.add_child(_jersey_front_label)
+	_body_pivot.add_child(_jersey_back_label)
+
 	# Helmet + facemask (-Z is forward)
 	_helmet = MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -110,7 +120,7 @@ func _ensure_built() -> void:
 	_add_part(_right_leg, Vector3(0.36, 0.68, 0.36), Vector3(0.0, -0.36, 0.0), pants_mat)
 	_add_part(_right_leg, Vector3(0.38, 0.20, 0.48), Vector3(0.0, -0.78, -0.06), cleat_mat)
 
-	# On-Fire Aura
+	# On-Fire Aura + Procedural Flame Tongues
 	_fire_aura = MeshInstance3D.new()
 	var fm := SphereMesh.new()
 	fm.radius = 0.92
@@ -122,6 +132,21 @@ func _ensure_built() -> void:
 	_fire_aura.position = Vector3(0.0, 0.45, 0.0)
 	_fire_aura.visible = false
 	_body_pivot.add_child(_fire_aura)
+
+	var flame_mat := _make_mat(Color(1.0, 0.72, 0.12, 0.62), true, true)
+	flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for fi in range(4):
+		var tongue := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.22
+		cm.height = 0.95
+		tongue.mesh = cm
+		tongue.material_override = flame_mat
+		var ang: float = float(fi) * (TAU / 4.0)
+		tongue.position = Vector3(cos(ang) * 0.56, 0.65, sin(ang) * 0.56)
+		_fire_aura.add_child(tongue)
+		_fire_tongues.append(tongue)
 
 	# Ground Selection Ring + Overhead Active Player Beacon
 	_ring = MeshInstance3D.new()
@@ -147,6 +172,29 @@ func _ensure_built() -> void:
 	_indicator_arrow.rotation_degrees = Vector3(180.0, 0.0, 0.0)
 	_indicator_arrow.visible = false
 	add_child(_indicator_arrow)
+
+func _make_jersey_label(pos: Vector3, rot_deg: Vector3) -> Label3D:
+	var lbl := Label3D.new()
+	lbl.text = "0"
+	lbl.font_size = 64
+	lbl.pixel_size = 0.0085
+	lbl.outline_size = 10
+	lbl.modulate = Color.WHITE
+	lbl.outline_modulate = Color(0.05, 0.05, 0.08, 0.95)
+	lbl.shaded = false
+	lbl.position = pos
+	lbl.rotation_degrees = rot_deg
+	return lbl
+
+func set_jersey_number(num: int) -> void:
+	_ensure_built()
+	_jersey_number = clampi(num, 0, 99)
+	var txt := str(_jersey_number)
+	_jersey_front_label.text = txt
+	_jersey_back_label.text = txt
+
+func get_jersey_number() -> int:
+	return _jersey_number
 
 func set_team_color(col: Color) -> void:
 	_ensure_built()
@@ -191,7 +239,7 @@ func trigger_hit_flash() -> void:
 	_pad_mat.emission = Color(1.0, 0.92, 0.65)
 	_pad_mat.emission_energy_multiplier = 2.4
 
-func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinning: bool, on_fire: bool, celebrating: bool = false) -> void:
+func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinning: bool, on_fire: bool, celebrating: bool = false, winded: bool = false) -> void:
 	_ensure_built()
 	if _switch_pulse_timer > 0.0:
 		_switch_pulse_timer = maxf(0.0, _switch_pulse_timer - delta)
@@ -228,8 +276,14 @@ func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinni
 
 	_fire_aura.visible = on_fire
 	if on_fire:
-		var pulse := 1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.018)
-		_fire_aura.scale = Vector3(pulse, pulse, pulse)
+		var t_fire: float = Time.get_ticks_msec() * 0.018
+		var pulse := 1.0 + 0.14 * sin(t_fire)
+		_fire_aura.scale = Vector3(pulse, pulse * (1.0 + 0.08 * cos(t_fire * 1.3)), pulse)
+		_fire_aura.rotation.y += delta * 4.5
+		for fi in range(_fire_tongues.size()):
+			var tongue := _fire_tongues[fi]
+			var f_osc: float = 0.85 + 0.35 * sin(t_fire * 1.4 + float(fi) * 1.57)
+			tongue.scale = Vector3(1.0, f_osc, 1.0)
 
 	if stunned:
 		if not _was_stunned:
@@ -274,10 +328,13 @@ func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinni
 	if spinning:
 		_facing_yaw += delta * 22.0
 
-	var bob := sin(Time.get_ticks_msec() * 0.012 + position.x) * 0.04 if spd <= 1.2 else absf(sin(_anim_phase)) * 0.08
+	var winded_breath: float = sin(Time.get_ticks_msec() * 0.009 + position.x) if winded else 0.0
+	var bob := (winded_breath * 0.09 - 0.06 if winded else sin(Time.get_ticks_msec() * 0.012 + position.x) * 0.04) if spd <= 1.2 else absf(sin(_anim_phase)) * (0.11 if winded else 0.08)
 	_body_pivot.position.y = 0.95 + bob
-	var forward_lean := clampf(spd / 30.0, 0.0, 1.0) * 0.26
+	var forward_lean := clampf(spd / 30.0, 0.0, 1.0) * 0.26 + (0.20 if winded else 0.0)
 	_body_pivot.rotation = Vector3(-forward_lean, _facing_yaw, 0.0)
+	if winded and spd <= 1.2:
+		_body_pivot.scale = Vector3(1.0 + winded_breath * 0.04, 1.0 - winded_breath * 0.04, 1.0 + winded_breath * 0.04)
 
 	if spd > 1.2:
 		_anim_phase += delta * clampf(spd * 0.72, 6.0, 20.0)
