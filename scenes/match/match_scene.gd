@@ -143,6 +143,7 @@ var match_sacks: int = 0
 var match_fumbles_forced: int = 0
 var match_late_hits: int = 0
 var match_big_plays: int = 0
+var match_longest_td: int = 0
 var _pass_origin_yard: float = 20.0
 var _p2_juke_timer: float = 0.0
 var _p2_dive_vel: Vector3 = Vector3.ZERO
@@ -2097,6 +2098,9 @@ func _score_touchdown(for_player: bool) -> void:
 		_flash_screen(Color8(250, 204, 21))
 		_flip_possession("2-PT CONVERSION GOOD! +2 PTS")
 		return
+	if for_player:
+		var td_yards: int = maxi(1, roundi(100.0 - los_yard))
+		match_longest_td = maxi(match_longest_td, td_yards)
 	var pts := 9 if (for_player and GameState.has_duo(BlitzData.DuoRelicId.PINBALL_FORTRESS)) else (6 if for_player else 7)
 	if for_player and GameState.has_relic(BlitzData.RelicId.GIANT_GOALPOSTS) and not GameState.has_duo(BlitzData.DuoRelicId.PINBALL_FORTRESS):
 		pts += 2
@@ -2176,6 +2180,7 @@ func _finish_match() -> void:
 	var won := player_score >= cpu_score
 	if not GameState.is_two_player:
 		GameState.advance_round(won)
+		GameState.record_match_result(player_score, match_sacks, match_longest_td, won, GameState.is_run_complete())
 	end_panel.visible = true
 	var title_str := ""
 	if GameState.is_two_player:
