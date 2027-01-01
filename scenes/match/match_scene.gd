@@ -74,7 +74,7 @@ class PlayDiagram extends Control:
 					draw_line(p0, p0 + Vector2(0.0, 12.0), Color8(148, 163, 184), 1.6)
 				draw_circle(p0, 3.2, accent)
 
-enum Phase { PRE_SNAP, LIVE_PLAY, PLAY_OVER, MATCH_OVER, FG_KICK, PAT_CHOICE }
+enum Phase { PRE_SNAP, LIVE_PLAY, PLAY_OVER, MATCH_OVER, FG_KICK, PAT_CHOICE, KICK_RETURN }
 
 var phase: Phase = Phase.PRE_SNAP
 var is_player_offense: bool = true
@@ -136,6 +136,17 @@ var _pat_panel: PanelContainer
 var _pat_kick_btn: Button
 var _pat_two_btn: Button
 var _celebrating_td: bool = false
+var _kick_is_punt: bool = false
+var _kick_in_air: bool = false
+var _kick_flight_t: float = 0.0
+var _kick_flight_dur: float = 1.15
+var _kick_start_pos: Vector3 = Vector3.ZERO
+var _kick_end_pos: Vector3 = Vector3.ZERO
+var _kick_catch_yard: float = 5.0
+var _pending_kickoff: bool = false
+var _pending_kickoff_to_player: bool = true
+var match_return_yds: int = 0
+var last_return_yds: int = 0
 var _first_down_pulsed_this_play: bool = false
 var _jumbotron_flash_timer: float = 0.0
 var _fd_flash_timer: float = 0.0
@@ -319,7 +330,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		AudioManager.play_ui_move()
 		_show_callout("PLAY FLIPPED!" if _play_flipped else "STANDARD SET!")
 	elif phase == Phase.PRE_SNAP and is_player_offense and down == 4 and event.is_action_pressed("action_signature"):
-		_attempt_field_goal()
+		if los_yard >= 40.0:
+			_attempt_field_goal()
+		else:
+			_attempt_punt()
 	elif phase == Phase.PRE_SNAP and event.is_action_pressed("action_switch") and play_buttons_box.get_child_count() > 0:
 		var next_idx := (_preview_play_id + 1) % play_buttons_box.get_child_count()
 		var btn := play_buttons_box.get_child(next_idx) as Button
@@ -383,6 +397,8 @@ func _step_fg_kick(delta: float) -> void:
 			AudioManager.play_crowd_roar()
 			_flash_jumbotron(Color8(250, 204, 21))
 			_rumble(0.6, 0.9, 0.28)
+			_pending_kickoff = true
+			_pending_kickoff_to_player = false
 			_flip_possession("PAT GOOD! +1 PT" if _fg_is_pat else "FIELD GOAL GOOD! +3 PTS")
 		else:
 			AudioManager.play_whistle()
@@ -1037,6 +1053,8 @@ func _process(delta: float) -> void:
 
 	if phase == Phase.LIVE_PLAY:
 		_step_live_play(delta)
+	elif phase == Phase.KICK_RETURN:
+		_step_kick_return(delta)
 	elif phase == Phase.PLAY_OVER:
 		_step_post_whistle(delta)
 	elif phase == Phase.FG_KICK:
@@ -1226,6 +1244,9 @@ func _step_post_whistle(delta: float) -> void:
 			phase = Phase.PAT_CHOICE
 			_pat_panel.visible = true
 			_pat_kick_btn.grab_focus()
+		elif _pending_kickoff:
+			_pending_kickoff = false
+			_start_kickoff(_pending_kickoff_to_player, false, randf_range(2.0, 12.0))
 		else:
 			_setup_play()
 
@@ -2197,6 +2218,9 @@ func _score_touchdown(for_player: bool) -> void:
 		_flash_screen(Color8(250, 204, 21))
 		if for_player:
 			_pending_pat = true
+		else:
+			_pending_kickoff = true
+			_pending_kickoff_to_player = true
 		var td_tag := "TOUCHDOWN DIVE! +%d PTS" % pts if (for_player and is_diving_offense and juke_timer > 0.0) else "TOUCHDOWN! +%d PTS" % pts
 		_end_play(td_tag)
 
@@ -2256,9 +2280,10 @@ func _finish_match() -> void:
 		title_str = "CHAMPIONS! %d - %d" % [player_score, cpu_score] if GameState.is_run_complete() else "VICTORY! %d - %d" % [player_score, cpu_score]
 	else:
 		title_str = "DEFEAT  %d - %d" % [player_score, cpu_score]
-	end_label.text = "%s\nPASS YDS: %d  |  SACKS: %d  |  FUMBLES: %d  |  LATE HITS: %d" % [
+	end_label.text = "%s\nPASS YDS: %d  |  RET YDS: %d  |  SACKS: %d  |  FUMBLES: %d  |  LATE HITS: %d" % [
 		title_str,
 		match_pass_yds,
+		match_return_yds,
 		match_sacks,
 		match_fumbles_forced,
 		match_late_hits,
@@ -2325,13 +2350,183 @@ func _pulse_first_down() -> void:
 
 func _get_callout_color(text: String) -> Color:
 	var upper := text.to_upper()
-	if "TOUCHDOWN" in upper or "FIRST DOWN" in upper or "ON FIRE" in upper or "GAMEBREAKER" in upper or "HALFTIME" in upper or "OVERTIME" in upper or "2-PT" in upper or "FIELD GOAL" in upper or "PAT GOOD" in upper:
+	if "TOUCHDOWN" in upper or "FIRST DOWN" in upper or "ON FIRE" in upper or "GAMEBREAKER" in upper or "HALFTIME" in upper or "OVERTIME" in upper or "2-PT" in upper or "FIELD GOAL" in upper or "PAT GOOD" in upper or "KICKOFF RETURN" in upper or "PUNT RETURN" in upper:
 		return Color8(250, 204, 21)
 	if "CRUSHED" in upper or "SACK" in upper or "TFL" in upper or "FUMBLE" in upper or "LATE HIT" in upper or "INTERCEPTED" in upper or "TACKLED" in upper or "TURNOVER" in upper or "SHOVE" in upper or "DOGPILE" in upper:
 		return Color8(248, 113, 113)
-	if "SPIN" in upper or "EVADE" in upper or "BROKEN TACKLE" in upper or "DIVING" in upper or "CAUGHT" in upper or "PASS" in upper or "TELEPORT" in upper or "WARP" in upper or "SWAT" in upper or "HURDLE" in upper or "STIFF ARM" in upper or "LATERAL" in upper:
+	if "SPIN" in upper or "EVADE" in upper or "BROKEN TACKLE" in upper or "DIVING" in upper or "CAUGHT" in upper or "PASS" in upper or "TELEPORT" in upper or "WARP" in upper or "SWAT" in upper or "HURDLE" in upper or "STIFF ARM" in upper or "LATERAL" in upper or "TOUCHBACK" in upper:
 		return Color8(56, 189, 248)
 	return Color8(248, 250, 252)
+
+func _attempt_punt() -> void:
+	if phase != Phase.PRE_SNAP or not is_player_offense or down != 4:
+		return
+	_start_kickoff(false, true, randf_range(5.0, 18.0))
+
+func _start_kickoff(player_receives: bool, is_punt: bool = false, landing_yard: float = 5.0) -> void:
+	is_player_offense = player_receives
+	phase = Phase.KICK_RETURN
+	playbook_panel.visible = false
+	if _route_preview_mesh != null:
+		_route_preview_mesh.visible = false
+	_kick_is_punt = is_punt
+	_kick_in_air = true
+	_kick_flight_t = 0.0
+	_kick_flight_dur = 1.05 if is_punt else 1.20
+	last_return_yds = 0
+	down = 1
+	_celebrating_td = false
+	_clear_actors()
+
+	var off_col: Color = _arch_spec["color"] if is_player_offense else _opp_spec["color"]
+	var def_col: Color = _opp_spec["color"] if is_player_offense else _arch_spec["color"]
+	var dir := -1.0 if is_player_offense else 1.0
+	var catch_z := 2.0 if landing_yard <= 0.0 and is_player_offense else (-102.0 if landing_yard <= 0.0 else _yard_to_z(landing_yard))
+	var ret_pos := Vector3(0.0, 0.0, catch_z)
+
+	var wedge_offsets: Array[Vector3] = [
+		Vector3(0.0, 0.0, 0.0),
+		Vector3(-6.0, 0.0, 10.0 * dir),
+		Vector3(6.0, 0.0, 10.0 * dir),
+		Vector3(-12.0, 0.0, 16.0 * dir),
+		Vector3(12.0, 0.0, 16.0 * dir),
+	]
+	for i in range(wedge_offsets.size()):
+		var p_pos := _clamp_to_field(ret_pos + wedge_offsets[i])
+		var rig := _create_player_node(off_col)
+		rig.position = p_pos
+		offense.append({"pos": p_pos, "spawn": p_pos, "wp_idx": 0, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "role": "KR" if i == 0 else "WEDGE", "tag": "KR", "stun": 0.0, "node": rig})
+
+	var kick_yard := clampf(los_yard, 15.0, 75.0) if is_punt else 65.0
+	var kick_z := _yard_to_z(kick_yard)
+	for i in range(5):
+		var dx := (float(i) - 2.0) * 7.5
+		var d_pos := _clamp_to_field(Vector3(dx, 0.0, kick_z))
+		var rig := _create_player_node(def_col)
+		rig.position = d_pos
+		defense.append({"pos": d_pos, "spawn": d_pos, "wp_idx": 0, "vel": Vector3.ZERO, "knockback_vel": Vector3.ZERO, "knockback_timer": 0.0, "stun": 0.0, "node": rig})
+
+	_kick_start_pos = Vector3(0.0, 1.2, kick_z)
+	_kick_end_pos = Vector3(ret_pos.x, 1.3, catch_z)
+	_kick_catch_yard = maxf(0.0, landing_yard)
+	ball["pos"] = _kick_start_pos
+	ball["vel"] = (_kick_end_pos - _kick_start_pos) / _kick_flight_dur
+	ball["start_pos"] = _kick_start_pos
+	ball["end_pos"] = _kick_end_pos
+	ball["in_air"] = true
+	ball["loose"] = false
+	ball["carrier_team"] = "offense"
+	ball["carrier_idx"] = 0
+	ball["target_idx"] = 0
+
+	AudioManager.play_pass()
+	_show_callout("PUNT RETURN!" if is_punt else "KICKOFF RETURN!")
+
+func _trigger_touchback() -> void:
+	_kick_in_air = false
+	ball["in_air"] = false
+	los_yard = 20.0
+	down = 1
+	first_down_yard = 50.0
+	last_return_yds = 0
+	AudioManager.play_whistle()
+	_end_play("TOUCHBACK! BALL ON 20")
+
+func _step_kick_return(delta: float) -> void:
+	_step_flying_helmets(delta)
+	_step_knockbacks(delta)
+	_step_shockwave_rings(delta)
+	if offense.is_empty():
+		return
+	var returner: Dictionary = offense[0]
+
+	if _kick_in_air:
+		_kick_flight_t += delta / maxf(0.2, _kick_flight_dur)
+		var t := clampf(_kick_flight_t, 0.0, 1.0)
+		var bpos := _kick_start_pos.lerp(_kick_end_pos, t)
+		bpos.y = 1.2 + sin(t * PI) * 11.5
+		ball["pos"] = bpos
+		ball["flight_t"] = t * _kick_flight_dur
+		ball["flight_dur"] = _kick_flight_dur
+		for d in defense:
+			var d_pos_val: Vector3 = d["pos"]
+			var d_dir: Vector3 = (Vector3(_kick_end_pos.x, 0.0, _kick_end_pos.z) - d_pos_val).normalized()
+			d["vel"] = d_dir * 13.0
+			d["pos"] = _clamp_to_field(d_pos_val + d["vel"] * delta)
+		if t >= 1.0:
+			_kick_in_air = false
+			ball["in_air"] = false
+			var in_endzone := (_kick_end_pos.z >= 0.0) if is_player_offense else (_kick_end_pos.z <= -100.0)
+			if in_endzone:
+				_trigger_touchback()
+				return
+			_kick_catch_yard = _z_to_yard(returner["pos"].z)
+			ball["pos"] = returner["pos"] + Vector3(0.0, 1.3, 0.0)
+			AudioManager.play_ui_confirm()
+		return
+
+	quarter_clock -= delta
+	if quarter_clock <= 0.0:
+		_advance_quarter()
+		if phase == Phase.MATCH_OVER:
+			return
+
+	var move_2d := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var move_3d := _get_camera_move_3d(move_2d)
+	var using_turbo := Input.is_action_pressed("action_turbo") and turbo > 0.0
+	var spd := _get_user_speed(using_turbo)
+	var ret_vel := move_3d * spd if is_player_offense else Vector3(sin(play_timer * 2.2) * 0.3, 0.0, 1.0).normalized() * (float(_opp_spec["defense_speed"]) * YARD_SCALE * 1.1)
+	if is_player_offense and move_3d.length() < 0.05:
+		ret_vel = Vector3.ZERO
+	returner["vel"] = ret_vel
+	returner["pos"] = _clamp_to_field(returner["pos"] + ret_vel * delta)
+	ball["pos"] = returner["pos"] + Vector3(0.0, 1.3, 0.0)
+
+	# Receiving wedge AI: blockers seek nearest coverage defender and pancake/stun them
+	for wi in range(1, offense.size()):
+		var w: Dictionary = offense[wi]
+		if float(w["stun"]) > 0.0:
+			w["stun"] = maxf(0.0, float(w["stun"]) - delta)
+			continue
+		var tgt_i := _find_nearest_opponent(w["pos"], defense)
+		if tgt_i >= 0:
+			var cov: Dictionary = defense[tgt_i]
+			var w_dir: Vector3 = (cov["pos"] - w["pos"]).normalized()
+			w["vel"] = w_dir * (spd * 0.92)
+			w["pos"] = _clamp_to_field(w["pos"] + w["vel"] * delta)
+			if w["pos"].distance_to(cov["pos"]) <= 2.2:
+				cov["stun"] = 0.85
+				_spawn_impact_burst((w["pos"] + cov["pos"]) * 0.5, Color8(250, 204, 21), 10, false)
+
+	# Coverage defenders pursue returner
+	var ret_flat := Vector3(returner["pos"].x, 0.0, returner["pos"].z)
+	var def_spd := float(_opp_spec["defense_speed"]) * YARD_SCALE * 0.95
+	for di in range(defense.size()):
+		var d: Dictionary = defense[di]
+		if float(d["stun"]) > 0.0:
+			d["stun"] = maxf(0.0, float(d["stun"]) - delta)
+			d["vel"] = Vector3.ZERO
+			continue
+		var d_pos_val: Vector3 = d["pos"]
+		var d_dir: Vector3 = (ret_flat - d_pos_val).normalized()
+		d["vel"] = d_dir * def_spd
+		d["pos"] = _clamp_to_field(d_pos_val + d["vel"] * delta)
+		if d["pos"].distance_to(ret_flat) <= 2.1:
+			var end_yard := _z_to_yard(returner["pos"].z)
+			last_return_yds = maxi(0, roundi(end_yard - _kick_catch_yard))
+			match_return_yds += last_return_yds
+			los_yard = clampf(end_yard, 5.0, 99.0)
+			down = 1
+			first_down_yard = minf(100.0, los_yard + BlitzData.FIRST_DOWN_YARDS)
+			_apply_impact_feel(0.70, 0.08)
+			AudioManager.play_tackle()
+			_end_play(("%s +%d YDS!" % ["PUNT RETURN!" if _kick_is_punt else "KICKOFF RETURN!", last_return_yds]))
+			return
+
+	if _z_to_yard(returner["pos"].z) >= 100.0:
+		last_return_yds = maxi(0, roundi(100.0 - _kick_catch_yard))
+		match_return_yds += last_return_yds
+		_score_touchdown(is_player_offense)
 
 func _show_callout(text: String) -> void:
 	callout_label.text = text
@@ -2530,7 +2725,7 @@ func _update_hud() -> void:
 		poss_tag,
 	]
 	var to_go := maxi(1, roundi(first_down_yard - los_yard))
-	var fg_hint := "  |  [X] FG (+3)" if (phase == Phase.PRE_SNAP and is_player_offense and down == 4 and los_yard >= 40.0) else ""
+	var fg_hint := ("  |  [X] FG (+3)" if los_yard >= 40.0 else "  |  [X] PUNT") if (phase == Phase.PRE_SNAP and is_player_offense and down == 4) else ""
 	down_label.text = "DOWN %d  •  %d YDS TO GO  •  BALL ON %d%s" % [down, to_go, roundi(los_yard), fg_hint]
 	controls_label.text = "[A/Y/B] PASS  [B] SPIN/DIVE  [Y] HURDLE/STIFF  [A] LATERAL  [X] SIG  [RT] TURBO" if is_player_offense else "[B] DIVE TACKLE  [A] SHOVE/SWAT  [Y] SWITCH  [X] SIG  [RT] TURBO"
 	turbo_bar.value = turbo
