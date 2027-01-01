@@ -43,6 +43,13 @@ enum CurseId {
 	BLOOD_PACT = 2,
 }
 
+enum WeatherPreset {
+	CLEAR = 0,
+	NIGHT = 1,
+	RAIN = 2,
+	SNOW = 3,
+}
+
 enum OffensePlayId {
 	DA_BOMB = 0,
 	HAIL_MARY = 1,
@@ -169,15 +176,62 @@ const ARCHETYPES: Array[Dictionary] = [
 ]
 
 const TEAMS: Array[Dictionary] = [
-	{"id": 0, "name": "METRO VIPERS", "tendency": "BLITZ HEAVY", "tip": "FAST PASS RUSH - QUICK SLANTS", "is_boss": false, "defense_speed": 236.0, "tackle_radius": 25.0, "rush_mult": 1.15, "color": Color8(168, 85, 247)},
-	{"id": 1, "name": "BAYOU GATORS", "tendency": "BALL HAWK", "tip": "HEAVY TACKLES - USE TURBO", "is_boss": false, "defense_speed": 244.0, "tackle_radius": 28.0, "rush_mult": 1.02, "color": Color8(34, 197, 94)},
-	{"id": 2, "name": "NEON SHARKS", "tendency": "LOCKDOWN ZONE", "tip": "TIGHT WR COVERAGE - SCRAMBLE", "is_boss": false, "defense_speed": 250.0, "tackle_radius": 25.5, "rush_mult": 0.98, "color": Color8(6, 182, 212)},
-	{"id": 3, "name": "CANYON BULLS", "tendency": "BLITZ HEAVY", "tip": "AGGRESSIVE LB - PASS TO WR2", "is_boss": false, "defense_speed": 258.0, "tackle_radius": 27.0, "rush_mult": 1.22, "color": Color8(249, 115, 22)},
-	{"id": 4, "name": "FROST WOLVES", "tendency": "LOCKDOWN ZONE", "tip": "FAST CBS - BULLET PASSES", "is_boss": false, "defense_speed": 266.0, "tackle_radius": 26.5, "rush_mult": 1.06, "color": Color8(147, 197, 253)},
-	{"id": 5, "name": "STEEL HAWKS", "tendency": "BALL HAWK", "tip": "ELITE PURSUIT - JUKE INSIDE", "is_boss": false, "defense_speed": 272.0, "tackle_radius": 28.5, "rush_mult": 1.12, "color": Color8(148, 163, 184)},
-	{"id": 6, "name": "GRIDIRON TITANS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: CRUSHING RUSH + PURSUIT", "is_boss": true, "defense_speed": 286.0, "tackle_radius": 30.0, "rush_mult": 1.24, "color": Color8(239, 68, 68)},
-	{"id": 7, "name": "MONSTAR FIVE", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: HYPER SPEED + LOCKDOWN", "is_boss": true, "defense_speed": 294.0, "tackle_radius": 29.0, "rush_mult": 1.18, "color": Color8(245, 158, 11)},
-	{"id": 8, "name": "IRON STRIKERS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: IRON WALL + HEAVY HITS", "is_boss": true, "defense_speed": 288.0, "tackle_radius": 31.0, "rush_mult": 1.26, "color": Color8(244, 63, 94)},
+	{"id": 0, "name": "METRO VIPERS", "tendency": "BLITZ HEAVY", "tip": "FAST PASS RUSH - QUICK SLANTS", "is_boss": false, "defense_speed": 236.0, "tackle_radius": 25.0, "rush_mult": 1.15, "weather": WeatherPreset.NIGHT, "color": Color8(168, 85, 247)},
+	{"id": 1, "name": "BAYOU GATORS", "tendency": "BALL HAWK", "tip": "HEAVY TACKLES - USE TURBO", "is_boss": false, "defense_speed": 244.0, "tackle_radius": 28.0, "rush_mult": 1.02, "weather": WeatherPreset.RAIN, "color": Color8(34, 197, 94)},
+	{"id": 2, "name": "NEON SHARKS", "tendency": "LOCKDOWN ZONE", "tip": "TIGHT WR COVERAGE - SCRAMBLE", "is_boss": false, "defense_speed": 250.0, "tackle_radius": 25.5, "rush_mult": 0.98, "weather": WeatherPreset.RAIN, "color": Color8(6, 182, 212)},
+	{"id": 3, "name": "CANYON BULLS", "tendency": "BLITZ HEAVY", "tip": "AGGRESSIVE LB - PASS TO WR2", "is_boss": false, "defense_speed": 258.0, "tackle_radius": 27.0, "rush_mult": 1.22, "weather": WeatherPreset.CLEAR, "color": Color8(249, 115, 22)},
+	{"id": 4, "name": "FROST WOLVES", "tendency": "LOCKDOWN ZONE", "tip": "FAST CBS - BULLET PASSES", "is_boss": false, "defense_speed": 266.0, "tackle_radius": 26.5, "rush_mult": 1.06, "weather": WeatherPreset.SNOW, "color": Color8(147, 197, 253)},
+	{"id": 5, "name": "STEEL HAWKS", "tendency": "BALL HAWK", "tip": "ELITE PURSUIT - JUKE INSIDE", "is_boss": false, "defense_speed": 272.0, "tackle_radius": 28.5, "rush_mult": 1.12, "weather": WeatherPreset.CLEAR, "color": Color8(148, 163, 184)},
+	{"id": 6, "name": "GRIDIRON TITANS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: CRUSHING RUSH + PURSUIT", "is_boss": true, "defense_speed": 286.0, "tackle_radius": 30.0, "rush_mult": 1.24, "weather": WeatherPreset.NIGHT, "color": Color8(239, 68, 68)},
+	{"id": 7, "name": "MONSTAR FIVE", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: HYPER SPEED + LOCKDOWN", "is_boss": true, "defense_speed": 294.0, "tackle_radius": 29.0, "rush_mult": 1.18, "weather": WeatherPreset.NIGHT, "color": Color8(245, 158, 11)},
+	{"id": 8, "name": "IRON STRIKERS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: IRON WALL + HEAVY HITS", "is_boss": true, "defense_speed": 288.0, "tackle_radius": 31.0, "rush_mult": 1.26, "weather": WeatherPreset.SNOW, "color": Color8(244, 63, 94)},
+]
+
+const WEATHER_PRESETS: Array[Dictionary] = [
+	{
+		"id": WeatherPreset.CLEAR,
+		"name": "CLEAR",
+		"wind_x": 0.0,
+		"ambient_color": Color(0.75, 0.84, 0.96),
+		"ambient_energy": 0.95,
+		"light_energy": 1.55,
+		"fog_enabled": false,
+		"fog_color": Color(0.65, 0.78, 0.95),
+		"fog_density": 0.0,
+	},
+	{
+		"id": WeatherPreset.NIGHT,
+		"name": "NIGHT",
+		"wind_x": 0.5,
+		"ambient_color": Color(0.28, 0.34, 0.54),
+		"ambient_energy": 0.65,
+		"light_energy": 1.15,
+		"fog_enabled": true,
+		"fog_color": Color(0.08, 0.12, 0.22),
+		"fog_density": 0.004,
+	},
+	{
+		"id": WeatherPreset.RAIN,
+		"name": "RAIN",
+		"wind_x": 2.4,
+		"ambient_color": Color(0.42, 0.52, 0.64),
+		"ambient_energy": 0.75,
+		"light_energy": 1.05,
+		"fog_enabled": true,
+		"fog_color": Color(0.24, 0.32, 0.44),
+		"fog_density": 0.008,
+	},
+	{
+		"id": WeatherPreset.SNOW,
+		"name": "SNOW",
+		"wind_x": -2.0,
+		"ambient_color": Color(0.78, 0.86, 0.98),
+		"ambient_energy": 0.90,
+		"light_energy": 1.25,
+		"fog_enabled": true,
+		"fog_color": Color(0.68, 0.76, 0.88),
+		"fog_density": 0.009,
+	},
 ]
 
 const RELICS: Array[Dictionary] = [
@@ -395,3 +449,8 @@ static func get_defense_play(id: int) -> Dictionary:
 	if id < 0 or id >= DEFENSE_PLAYS.size():
 		return DEFENSE_PLAYS[0]
 	return DEFENSE_PLAYS[id]
+
+static func get_weather_preset(id: int) -> Dictionary:
+	if id < 0 or id >= WEATHER_PRESETS.size():
+		return WEATHER_PRESETS[0]
+	return WEATHER_PRESETS[id]

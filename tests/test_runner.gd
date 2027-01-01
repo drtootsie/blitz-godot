@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_weather_stadium_presets",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -278,6 +279,39 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_touchdown")
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
+
+	match_node.queue_free()
+	return true
+
+func test_weather_stadium_presets() -> bool:
+	assert_eq(BlitzData.WEATHER_PRESETS.size(), 4, "4 weather presets (Clear/Night/Rain/Snow)")
+	for t: Dictionary in BlitzData.TEAMS:
+		assert_eq(t.has("weather"), true, "team %s has weather preset" % String(t["name"]))
+
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	match_node._apply_stadium_weather_preset(BlitzData.WeatherPreset.RAIN)
+	assert_eq(match_node._weather_particles != null, true, "Rain preset spawns CPUParticles3D")
+	assert_eq(match_node._wind_x > 0.5, true, "Rain preset sets positive lateral wind")
+	var env := (match_node.get_node("WorldEnvironment") as WorldEnvironment).environment
+	assert_eq(env.fog_enabled, true, "Rain preset enables WorldEnvironment fog")
+
+	# Long pass wind drift check
+	match_node.is_player_offense = true
+	match_node._setup_play()
+	match_node.offense[0]["pos"] = Vector3(0.0, 0.0, -20.0)
+	match_node.ball["pos"] = Vector3(0.0, 1.3, -20.0)
+	match_node.offense[1]["pos"] = Vector3(0.0, 0.0, -50.0)
+	match_node.offense[1]["vel"] = Vector3.ZERO
+	match_node._throw_pass(1)
+	assert_eq(float(match_node.ball["end_pos"].x) > 0.5, true, "long pass drifts with positive wind")
+
+	# Snow preset negative wind & particles
+	match_node._apply_stadium_weather_preset(BlitzData.WeatherPreset.SNOW)
+	assert_eq(match_node._wind_x < -0.5, true, "Snow preset sets negative lateral wind")
+	assert_eq(match_node._weather_particles != null, true, "Snow preset spawns CPUParticles3D")
 
 	match_node.queue_free()
 	return true

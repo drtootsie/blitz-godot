@@ -192,6 +192,9 @@ var _shockwave_rings: Array[Dictionary] = []
 var _jumbotron_label: Label3D
 var _jumbotron_border: MeshInstance3D
 var _jumbotron_border_mat: StandardMaterial3D
+var _weather_preset_id: int = BlitzData.WeatherPreset.CLEAR
+var _wind_x: float = 0.0
+var _weather_particles: CPUParticles3D
 var _badge_labels: Array[Label] = []
 
 @onready var field_root: Node3D = $FieldRoot
@@ -352,7 +355,7 @@ func _lock_fg_kick() -> void:
 	var sweet := 0.58 if GameState.has_relic(BlitzData.RelicId.GIANT_GOALPOSTS) else 0.42
 	_fg_good = acc <= sweet and los_yard >= 38.0
 	_fg_start_pos = Vector3(0.0, 0.5, _yard_to_z(los_yard))
-	var wide_x := (_fg_cursor - 0.5) * (10.0 if _fg_good else 26.0)
+	var wide_x := (_fg_cursor - 0.5) * (10.0 if _fg_good else 26.0) + _wind_x * 1.4
 	_fg_end_pos = Vector3(wide_x, 7.5, -104.0)
 	AudioManager.play_pass()
 	_rumble(0.4, 0.65, 0.16)
@@ -677,42 +680,67 @@ func _build_ball_and_badges() -> void:
 	_build_stadium_weather()
 
 func _build_stadium_weather() -> void:
-	var opp_name := String(_opp_spec.get("name", ""))
+	var preset_id: int = int(_opp_spec.get("weather", BlitzData.WeatherPreset.CLEAR))
+	_apply_stadium_weather_preset(preset_id)
+
+func _apply_stadium_weather_preset(preset_id: int) -> void:
+	_weather_preset_id = preset_id
+	var w: Dictionary = BlitzData.get_weather_preset(preset_id)
+	_wind_x = float(w.get("wind_x", 0.0))
+
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		var env := world_env.environment
+		env.ambient_light_color = w.get("ambient_color", Color(0.75, 0.84, 0.96))
+		env.ambient_light_energy = float(w.get("ambient_energy", 0.95))
+		env.fog_enabled = bool(w.get("fog_enabled", false))
+		env.fog_light_color = w.get("fog_color", Color(0.65, 0.78, 0.95))
+		env.fog_density = float(w.get("fog_density", 0.0))
+	var sun := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if sun != null:
+		sun.light_energy = float(w.get("light_energy", 1.45))
+
+	if _weather_particles != null and is_instance_valid(_weather_particles):
+		_weather_particles.queue_free()
+		_weather_particles = null
+
 	var is_boss := bool(_opp_spec.get("is_boss", false))
-	if "FROST" in opp_name:
+	if preset_id == BlitzData.WeatherPreset.SNOW:
 		var snow := CPUParticles3D.new()
 		snow.position = Vector3(0.0, 22.0, -50.0)
 		snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		snow.emission_box_extents = Vector3(28.0, 1.0, 62.0)
 		snow.amount = 140
 		snow.lifetime = 3.2
-		snow.direction = Vector3(0.15, -1.0, 0.05)
+		snow.direction = Vector3(_wind_x * 0.12, -1.0, 0.05)
 		snow.spread = 15.0
 		snow.initial_velocity_min = 4.0
 		snow.initial_velocity_max = 7.0
-		snow.gravity = Vector3(0.0, -1.5, 0.0)
+		snow.gravity = Vector3(_wind_x * 0.35, -1.5, 0.0)
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.22, 0.22, 0.22)
 		snow.mesh = bm
 		snow.material_override = _make_mat(Color(0.92, 0.96, 1.0, 0.85), true)
 		field_root.add_child(snow)
-	elif "GATORS" in opp_name or "SHARKS" in opp_name:
+		_weather_particles = snow
+	elif preset_id == BlitzData.WeatherPreset.RAIN:
 		var rain := CPUParticles3D.new()
 		rain.position = Vector3(0.0, 22.0, -50.0)
 		rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		rain.emission_box_extents = Vector3(28.0, 1.0, 62.0)
 		rain.amount = 180
 		rain.lifetime = 1.2
-		rain.direction = Vector3(0.08, -1.0, 0.0)
+		rain.direction = Vector3(_wind_x * 0.08, -1.0, 0.0)
 		rain.spread = 6.0
 		rain.initial_velocity_min = 18.0
 		rain.initial_velocity_max = 24.0
-		rain.gravity = Vector3(0.0, -12.0, 0.0)
+		rain.gravity = Vector3(_wind_x * 0.8, -12.0, 0.0)
 		var rm := BoxMesh.new()
 		rm.size = Vector3(0.06, 0.75, 0.06)
 		rain.mesh = rm
 		rain.material_override = _make_mat(Color(0.65, 0.82, 1.0, 0.65), true)
 		field_root.add_child(rain)
+		_weather_particles = rain
 	elif is_boss:
 		var embers := CPUParticles3D.new()
 		embers.position = Vector3(0.0, 2.0, -50.0)
@@ -730,6 +758,7 @@ func _build_stadium_weather() -> void:
 		embers.mesh = em
 		embers.material_override = _make_mat(Color8(249, 115, 22), true, 2.4)
 		field_root.add_child(embers)
+		_weather_particles = embers
 
 func _create_player_node(col: Color) -> Node3D:
 	var rig: Node3D = PLAYER_RIG_SCENE.instantiate()
@@ -1906,6 +1935,9 @@ func _throw_pass(target_idx: int) -> void:
 		lead = Vector3(0.0, 0.0, -2.5 if is_player_offense else 2.5)
 	var to_flat: Vector3 = _clamp_to_field(wr_pos + lead)
 	var dist := from_flat.distance_to(to_flat)
+	if dist >= 18.0 and absf(_wind_x) > 0.01:
+		to_flat = _clamp_to_field(to_flat + Vector3(_wind_x * (dist / 25.0), 0.0, 0.0))
+		dist = from_flat.distance_to(to_flat)
 	ball["in_air"] = true
 	ball["target_idx"] = target_idx
 	ball["start_pos"] = ball["pos"]
