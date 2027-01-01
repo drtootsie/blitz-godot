@@ -90,6 +90,11 @@ var selected_def_play: int = BlitzData.DefensePlayId.MAN_BLITZ
 var cpu_off_play: int = BlitzData.OffensePlayId.DA_BOMB
 
 var turbo: float = 100.0
+var blitz_meter: float = 0.0
+var super_blitz_timer: float = 0.0
+var mega_dive_timer: float = 0.0
+var _blitz_label: Label
+var _blitz_bar: ProgressBar
 var gamebreaker: float = 0.0
 var gamebreaker_active: float = 0.0
 var on_fire_streak: int = 0
@@ -233,6 +238,7 @@ func _ready() -> void:
 	_build_3d_stadium()
 	_build_ball_and_badges()
 	_build_kick_and_pat_ui()
+	_build_blitz_meter_ui()
 	end_panel.visible = false
 	pause_panel.visible = false
 	end_button.pressed.connect(_on_end_continue)
@@ -318,6 +324,60 @@ func _build_kick_and_pat_ui() -> void:
 	pat_box.add_child(_pat_two_btn)
 	_pat_panel.add_child(pat_box)
 	hud.add_child(_pat_panel)
+
+func _build_blitz_meter_ui() -> void:
+	var meters_box := get_node_or_null("HUD/TopBar/MetersBox") as VBoxContainer
+	if meters_box == null:
+		return
+	_blitz_label = Label.new()
+	_blitz_label.add_theme_font_size_override("font_size", 12)
+	_blitz_label.text = "BLITZ METER [X SUPER / B MEGA]"
+	meters_box.add_child(_blitz_label)
+	_blitz_bar = ProgressBar.new()
+	_blitz_bar.custom_minimum_size = Vector2(0, 14)
+	_blitz_bar.max_value = 100.0
+	_blitz_bar.show_percentage = false
+	meters_box.add_child(_blitz_bar)
+
+func _add_blitz_charge(amount: float) -> void:
+	blitz_meter = clampf(blitz_meter + maxf(0.0, amount), 0.0, 100.0)
+
+func _activate_super_blitz() -> bool:
+	if blitz_meter < 100.0:
+		return false
+	blitz_meter = 0.0
+	super_blitz_timer = 5.0
+	turbo = 100.0
+	var origin: Vector3 = offense[int(ball["carrier_idx"])]["pos"] if (is_player_offense and not offense.is_empty()) else (defense[user_def_idx]["pos"] if not defense.is_empty() else Vector3.ZERO)
+	_spawn_impact_burst(origin, Color8(250, 204, 21), 28, true)
+	_spawn_shockwave_ring(origin, Color8(250, 204, 21))
+	_flash_jumbotron(Color8(250, 204, 21))
+	_flash_screen(Color8(250, 204, 21))
+	_apply_impact_feel(0.65, 0.06, 3.5)
+	AudioManager.play_on_fire()
+	_show_callout("SUPER BLITZ!")
+	return true
+
+func _activate_mega_dive(move_3d: Vector3 = Vector3.ZERO) -> bool:
+	if blitz_meter < 100.0:
+		return false
+	blitz_meter = 0.0
+	mega_dive_timer = 0.55
+	juke_timer = 0.55
+	turbo = 100.0
+	var spd := _get_user_speed(true)
+	var fallback_dir := Vector3(0.0, 0.0, -1.0 if is_player_offense else 1.0)
+	var d_dir := move_3d if move_3d.length() > 0.1 else fallback_dir
+	dive_vel = d_dir.normalized() * (spd * 1.65)
+	if is_player_offense:
+		is_diving_offense = true
+	var origin: Vector3 = offense[int(ball["carrier_idx"])]["pos"] if (is_player_offense and not offense.is_empty()) else (defense[user_def_idx]["pos"] if not defense.is_empty() else Vector3.ZERO)
+	_spawn_impact_burst(origin, Color8(56, 189, 248), 24, true)
+	_spawn_shockwave_ring(origin, Color8(56, 189, 248))
+	AudioManager.play_pass()
+	_rumble(0.6, 0.85, 0.22)
+	_show_callout("MEGA DIVE!")
+	return true
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("action_pause") and phase != Phase.MATCH_OVER:
@@ -992,6 +1052,10 @@ func _process(delta: float) -> void:
 		sig_cooldown = maxf(0.0, sig_cooldown - delta)
 	if sig_timer > 0.0:
 		sig_timer = maxf(0.0, sig_timer - delta)
+	if super_blitz_timer > 0.0:
+		super_blitz_timer = maxf(0.0, super_blitz_timer - delta)
+	if mega_dive_timer > 0.0:
+		mega_dive_timer = maxf(0.0, mega_dive_timer - delta)
 	if gamebreaker_active > 0.0:
 		gamebreaker_active = maxf(0.0, gamebreaker_active - delta)
 	if on_fire_timer > 0.0:
@@ -1276,7 +1340,7 @@ func _step_live_play(delta: float) -> void:
 	var move_2d := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var move_3d := _get_camera_move_3d(move_2d)
 	var using_turbo := Input.is_action_pressed("action_turbo")
-	if GameState.has_relic(BlitzData.RelicId.PERMANENT_ON_FIRE) or gamebreaker_active > 0.0 or on_fire_timer > 0.0:
+	if GameState.has_relic(BlitzData.RelicId.PERMANENT_ON_FIRE) or gamebreaker_active > 0.0 or on_fire_timer > 0.0 or super_blitz_timer > 0.0:
 		turbo = 100.0
 		using_turbo = true
 	elif using_turbo and turbo > 0.0:
@@ -1287,8 +1351,13 @@ func _step_live_play(delta: float) -> void:
 	else:
 		using_turbo = false
 
+	if super_blitz_timer <= 0.0:
+		_add_blitz_charge(delta * 6.5)
+
 	if Input.is_action_just_pressed("action_signature"):
-		if gamebreaker >= 100.0:
+		if blitz_meter >= 100.0:
+			_activate_super_blitz()
+		elif gamebreaker >= 100.0:
 			gamebreaker = 0.0
 			gamebreaker_active = 6.0
 			add_trauma(0.70)
@@ -1324,6 +1393,8 @@ func _get_user_speed(using_turbo: bool) -> float:
 		spd *= 1.25
 	if sig_timer > 0.0 or gamebreaker_active > 0.0:
 		spd *= 1.25
+	if super_blitz_timer > 0.0:
+		spd *= 1.32
 	if GameState.active_halftime_chaos == BlitzData.HalftimeChaosId.LOW_GRAVITY:
 		spd *= 1.20
 	return spd
@@ -1359,6 +1430,8 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 
 	if _buffered_juke > 0.0 and juke_timer <= 0.0:
 		_buffered_juke = 0.0
+		if blitz_meter >= 100.0 and _activate_mega_dive(move_3d):
+			return
 		if not bool(ball["in_air"]) and not bool(ball["loose"]) and c_idx == 0 and _z_to_yard(offense[0]["pos"].z) <= los_yard + 2.0:
 			_throw_pass(3)
 			return
@@ -1655,12 +1728,15 @@ func _step_player_defense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 
 	if _buffered_juke > 0.0 and juke_timer <= 0.0:
 		_buffered_juke = 0.0
-		juke_timer = 0.40
-		var dir: Vector3 = move_3d if move_3d.length() > 0.1 else (Vector3(ball["pos"].x, 0.0, ball["pos"].z) - defense[user_def_idx]["pos"])
-		dir.y = 0.0
-		dive_vel = (dir.normalized() if dir.length() > 0.05 else Vector3(0.0, 0.0, 1.0)) * 44.0
-		AudioManager.play_pass()
-		_show_callout("DIVE TACKLE!")
+		if blitz_meter >= 100.0 and _activate_mega_dive(move_3d):
+			pass
+		else:
+			juke_timer = 0.40
+			var dir: Vector3 = move_3d if move_3d.length() > 0.1 else (Vector3(ball["pos"].x, 0.0, ball["pos"].z) - defense[user_def_idx]["pos"])
+			dir.y = 0.0
+			dive_vel = (dir.normalized() if dir.length() > 0.05 else Vector3(0.0, 0.0, 1.0)) * 44.0
+			AudioManager.play_pass()
+			_show_callout("DIVE TACKLE!")
 
 	var spd := _get_user_speed(using_turbo)
 	var ball_flat := Vector3(ball["pos"].x, 0.0, ball["pos"].z)
@@ -2116,6 +2192,7 @@ func _flip_possession(msg: String) -> void:
 func _register_big_play(default_msg: String) -> void:
 	match_big_plays += 1
 	on_fire_streak += 1
+	_add_blitz_charge(25.0)
 	if not _first_down_pulsed_this_play and _z_to_yard(ball["pos"].z) >= first_down_yard:
 		_first_down_pulsed_this_play = true
 		_pulse_first_down()
@@ -2201,6 +2278,7 @@ func _score_touchdown(for_player: bool) -> void:
 		player_score += pts
 		GameState.total_touchdowns += 1
 		gamebreaker = minf(100.0, gamebreaker + 35.0)
+		_add_blitz_charge(30.0)
 	else:
 		cpu_score += pts
 
@@ -2350,11 +2428,11 @@ func _pulse_first_down() -> void:
 
 func _get_callout_color(text: String) -> Color:
 	var upper := text.to_upper()
-	if "TOUCHDOWN" in upper or "FIRST DOWN" in upper or "ON FIRE" in upper or "GAMEBREAKER" in upper or "HALFTIME" in upper or "OVERTIME" in upper or "2-PT" in upper or "FIELD GOAL" in upper or "PAT GOOD" in upper or "KICKOFF RETURN" in upper or "PUNT RETURN" in upper:
+	if "TOUCHDOWN" in upper or "FIRST DOWN" in upper or "ON FIRE" in upper or "GAMEBREAKER" in upper or "HALFTIME" in upper or "OVERTIME" in upper or "2-PT" in upper or "FIELD GOAL" in upper or "PAT GOOD" in upper or "KICKOFF RETURN" in upper or "PUNT RETURN" in upper or "SUPER BLITZ" in upper:
 		return Color8(250, 204, 21)
 	if "CRUSHED" in upper or "SACK" in upper or "TFL" in upper or "FUMBLE" in upper or "LATE HIT" in upper or "INTERCEPTED" in upper or "TACKLED" in upper or "TURNOVER" in upper or "SHOVE" in upper or "DOGPILE" in upper:
 		return Color8(248, 113, 113)
-	if "SPIN" in upper or "EVADE" in upper or "BROKEN TACKLE" in upper or "DIVING" in upper or "CAUGHT" in upper or "PASS" in upper or "TELEPORT" in upper or "WARP" in upper or "SWAT" in upper or "HURDLE" in upper or "STIFF ARM" in upper or "LATERAL" in upper or "TOUCHBACK" in upper:
+	if "SPIN" in upper or "EVADE" in upper or "BROKEN TACKLE" in upper or "DIVING" in upper or "CAUGHT" in upper or "PASS" in upper or "TELEPORT" in upper or "WARP" in upper or "SWAT" in upper or "HURDLE" in upper or "STIFF ARM" in upper or "LATERAL" in upper or "TOUCHBACK" in upper or "MEGA DIVE" in upper:
 		return Color8(56, 189, 248)
 	return Color8(248, 250, 252)
 
@@ -2730,6 +2808,15 @@ func _update_hud() -> void:
 	controls_label.text = "[A/Y/B] PASS  [B] SPIN/DIVE  [Y] HURDLE/STIFF  [A] LATERAL  [X] SIG  [RT] TURBO" if is_player_offense else "[B] DIVE TACKLE  [A] SHOVE/SWAT  [Y] SWITCH  [X] SIG  [RT] TURBO"
 	turbo_bar.value = turbo
 	gb_bar.value = gamebreaker
+	if _blitz_bar != null:
+		_blitz_bar.value = blitz_meter
+	if _blitz_label != null:
+		if super_blitz_timer > 0.0:
+			_blitz_label.text = "SUPER BLITZ ACTIVE!"
+		elif blitz_meter >= 100.0:
+			_blitz_label.text = "BLITZ FULL! [X] SUPER BLITZ  [B] MEGA DIVE"
+		else:
+			_blitz_label.text = "BLITZ METER [X SUPER / B MEGA]"
 	if _jumbotron_label != null:
 		var fire_tag := "  •  ON FIRE!" if (on_fire_timer > 0.0 or GameState.has_relic(BlitzData.RelicId.PERMANENT_ON_FIRE)) else ""
 		_jumbotron_label.text = "%s  %d  -  %d  %s\nQ%d  %02ds%s" % [

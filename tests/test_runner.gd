@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_blitz_meter_and_super_moves",
 		"test_kickoff_and_punt_return",
 		"test_callout_colors_and_td_pop",
 		"test_rig_jerseys_fire_aura",
@@ -287,6 +288,44 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_blitz_meter_and_super_moves() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# HUD Blitz meter bar exists and starts at 0
+	assert_eq(match_node._blitz_bar != null, true, "Blitz meter HUD bar created")
+	assert_eq(match_node.blitz_meter, 0.0, "Blitz meter starts at 0")
+
+	# Passive regen during live play
+	match_node._snap_ball()
+	match_node._step_live_play(1.0)
+	assert_eq(match_node.blitz_meter > 0.0, true, "Blitz meter passively regens during live play")
+
+	# Big-play charge
+	var before_big: float = match_node.blitz_meter
+	match_node._register_big_play("CAUGHT!")
+	assert_eq(match_node.blitz_meter > before_big, true, "Big play charges Blitz meter")
+
+	# SUPER BLITZ! activation when full
+	match_node.blitz_meter = 100.0
+	var base_spd: float = match_node._get_user_speed(true)
+	assert_eq(match_node._activate_super_blitz(), true, "SUPER BLITZ! activates when full")
+	assert_eq(match_node.blitz_meter, 0.0, "SUPER BLITZ! consumes meter")
+	assert_eq(match_node.super_blitz_timer > 0.0, true, "SUPER BLITZ! sets active timer")
+	assert_eq(match_node._get_user_speed(true) > base_spd, true, "SUPER BLITZ! boosts user speed")
+	assert_eq(match_node.callout_label.text, "SUPER BLITZ!", "SUPER BLITZ! shows callout")
+
+	# MEGA DIVE! activation when full
+	match_node.super_blitz_timer = 0.0
+	match_node.blitz_meter = 100.0
+	assert_eq(match_node._activate_mega_dive(Vector3(0.0, 0.0, -1.0)), true, "MEGA DIVE! activates when full")
+	assert_eq(match_node.blitz_meter, 0.0, "MEGA DIVE! consumes meter")
+	assert_eq(match_node.mega_dive_timer > 0.0, true, "MEGA DIVE! sets active timer")
+	assert_eq(match_node.callout_label.text, "MEGA DIVE!", "MEGA DIVE! shows callout")
 	match_node.queue_free()
 	return true
 
