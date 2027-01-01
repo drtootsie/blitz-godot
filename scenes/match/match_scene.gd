@@ -88,6 +88,8 @@ var first_down_yard: float = 50.0
 var selected_off_play: int = BlitzData.OffensePlayId.DA_BOMB
 var selected_def_play: int = BlitzData.DefensePlayId.MAN_BLITZ
 var cpu_off_play: int = BlitzData.OffensePlayId.DA_BOMB
+var _user_play_history: Array[String] = []
+var _ai_def_mode: String = "BALANCED"
 
 var turbo: float = 100.0
 var gamebreaker: float = 0.0
@@ -320,12 +322,61 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif phase == Phase.PRE_SNAP and is_player_offense and down == 4 and event.is_action_pressed("action_signature"):
 		_attempt_field_goal()
 	elif phase == Phase.PRE_SNAP and event.is_action_pressed("action_switch") and play_buttons_box.get_child_count() > 0:
-		var next_idx := (_preview_play_id + 1) % play_buttons_box.get_child_count()
-		var btn := play_buttons_box.get_child(next_idx) as Button
-		if btn != null:
-			btn.grab_focus()
-			AudioManager.play_ui_move()
-			_show_callout("AUDIBLE!")
+		_cycle_pre_snap_audible(1)
+
+func _cycle_pre_snap_audible(step: int = 1) -> void:
+	var count := play_buttons_box.get_child_count()
+	if phase != Phase.PRE_SNAP or count <= 0:
+		return
+	var next_idx := posmod(_preview_play_id + step, count)
+	_preview_play_id = next_idx
+	if is_player_offense:
+		selected_off_play = next_idx
+	else:
+		selected_def_play = next_idx
+	var btn := play_buttons_box.get_child(next_idx) as Button
+	if btn != null:
+		btn.grab_focus()
+	_update_route_preview(next_idx)
+	var play_spec: Dictionary = BlitzData.get_offense_play(next_idx) if is_player_offense else BlitzData.get_defense_play(next_idx)
+	AudioManager.play_ui_move()
+	_show_callout("AUDIBLE: %s!" % String(play_spec.get("name", "PLAY")))
+
+func _classify_play_type(play_id: int) -> String:
+	var spec: Dictionary = BlitzData.get_offense_play(play_id)
+	var tag := String(spec.get("tag", "PASS"))
+	if tag == "RUN":
+		return "RUN"
+	if tag == "TRICK":
+		return "TRICK"
+	return "PASS"
+
+func _record_user_play(play_id: int) -> void:
+	_user_play_history.append(_classify_play_type(play_id))
+	while _user_play_history.size() > 3:
+		_user_play_history.pop_front()
+	_ai_def_mode = _get_ai_defense_tendency()
+
+func _get_ai_defense_tendency() -> String:
+	if _user_play_history.size() < 2:
+		return "BALANCED"
+	var pass_cnt := 0
+	var run_cnt := 0
+	var trick_cnt := 0
+	for t: String in _user_play_history:
+		if t == "PASS":
+			pass_cnt += 1
+		elif t == "RUN":
+			run_cnt += 1
+		elif t == "TRICK":
+			trick_cnt += 1
+	if pass_cnt >= 2:
+		return "BLITZ_PASS"
+	if run_cnt >= 2:
+		return "STACK_BOX"
+	if trick_cnt >= 2:
+		return "CONTAIN_TRICK"
+	return "BALANCED"
 
 func _attempt_field_goal() -> void:
 	if phase != Phase.PRE_SNAP or not is_player_offense or down != 4:
@@ -848,6 +899,10 @@ func _setup_play() -> void:
 	var fd_z := _yard_to_z(first_down_yard)
 	_los_marker.position.z = los_z
 	_fd_marker.position.z = fd_z
+	_ai_def_mode = _get_ai_defense_tendency()
+	if is_player_offense and _ai_def_mode != "BALANCED":
+		var mode_msg := "DEF READ: BLITZING PASS!" if _ai_def_mode == "BLITZ_PASS" else ("DEF READ: STACKING BOX!" if _ai_def_mode == "STACK_BOX" else "DEF READ: SPY CONTAIN!")
+		_show_callout(mode_msg)
 
 	var dir := -1.0 if is_player_offense else 1.0 # -Z is player's downfield
 	var off_col: Color = _arch_spec["color"] if is_player_offense else _opp_spec["color"]
@@ -945,6 +1000,8 @@ func _update_route_preview(play_id: int) -> void:
 func _snap_ball() -> void:
 	if phase != Phase.PRE_SNAP:
 		return
+	if is_player_offense:
+		_record_user_play(selected_off_play)
 	phase = Phase.LIVE_PLAY
 	playbook_panel.visible = false
 	if _route_preview_mesh != null:
@@ -1516,7 +1573,39 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 		var d_target := pursuit_target
 		var spd_mult := 1.0
 		if not play_open:
-			if di <= 1:
+			if _ai_def_mode == "BLITZ_PASS":
+				if di <= 2:
+					var lane_x := float(di - 1) * 1.3
+					d_target = ball_flat + Vector3(lane_x, 0.0, 0.0)
+					spd_mult = 1.04
+				elif di == 3:
+					d_target = offense[1]["pos"] + Vector3(0.0, 0.0, -2.6)
+					spd_mult = 0.94
+				else:
+					var los_z := _yard_to_z(los_yard)
+					d_target = Vector3(clampf(ball_flat.x * 0.5, -10.0, 10.0), 0.0, minf(los_z - 16.0, ball_flat.z - 13.0))
+					spd_mult = 0.95
+			elif _ai_def_mode == "STACK_BOX":
+				if di <= 3:
+					d_target = ball_flat + Vector3(float(di - 1) * 1.1, 0.0, 0.0)
+					spd_mult = 1.02
+				else:
+					var los_z := _yard_to_z(los_yard)
+					d_target = Vector3(ball_flat.x * 0.4, 0.0, los_z - 7.0)
+					spd_mult = 0.96
+			elif _ai_def_mode == "CONTAIN_TRICK":
+				if di <= 1:
+					d_target = ball_flat + Vector3(-1.8 if di == 0 else 1.8, 0.0, 0.0)
+					spd_mult = 0.96
+				elif di == 4:
+					var los_z := _yard_to_z(los_yard)
+					d_target = Vector3(ball_flat.x, 0.0, los_z - 4.0)
+					spd_mult = 0.98
+				else:
+					var wr_idx := 1 if di == 2 else 2
+					d_target = offense[wr_idx]["pos"] + Vector3(0.0, 0.0, -3.2)
+					spd_mult = 0.92
+			elif di <= 1:
 				# Pass rushers attack QB with slight lane offset
 				var lane_x := -1.4 if di == 0 else 1.4
 				d_target = ball_flat + Vector3(lane_x, 0.0, 0.0)
