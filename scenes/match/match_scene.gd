@@ -140,6 +140,10 @@ var _jumbotron_flash_timer: float = 0.0
 var _fd_flash_timer: float = 0.0
 var match_pass_yds: int = 0
 var match_sacks: int = 0
+var match_tds: int = 0
+var _jumbotron_ticker_timer: float = 0.0
+var _jumbotron_ticker_idx: int = 0
+var _endzone_banners: Array[Label3D] = []
 var match_fumbles_forced: int = 0
 var match_late_hits: int = 0
 var match_big_plays: int = 0
@@ -493,13 +497,33 @@ func _build_3d_stadium() -> void:
 	_jumbotron_border_mat = _jumbotron_border.material_override as StandardMaterial3D
 	_jumbotron_label = Label3D.new()
 	_jumbotron_label.text = "BLITZ ARENA\n0 - 0"
-	_jumbotron_label.font_size = 72
-	_jumbotron_label.pixel_size = 0.045
+	_jumbotron_label.font_size = 64
+	_jumbotron_label.pixel_size = 0.042
 	_jumbotron_label.modulate = Color8(250, 204, 21)
 	_jumbotron_label.outline_size = 10
 	_jumbotron_label.outline_modulate = Color(0, 0, 0, 0.9)
 	_jumbotron_label.position = Vector3(0.0, 14.5, -122.7)
 	field_root.add_child(_jumbotron_label)
+
+	# Endzone Team Banners (South = Player/Home, North = Opponent)
+	_endzone_banners.clear()
+	for banner_spec: Dictionary in [
+		{"z": 12.2, "rot_y": 0.0, "text": String(_arch_spec["name"]), "col": _arch_spec["color"]},
+		{"z": -112.2, "rot_y": 0.0, "text": String(_opp_spec["name"]), "col": _opp_spec["color"]},
+	]:
+		var bz: float = float(banner_spec["z"])
+		_add_box(field_root, Vector3(30.0, 2.4, 0.4), Vector3(0.0, 1.4, bz), Color8(15, 23, 42))
+		var blbl := Label3D.new()
+		blbl.text = String(banner_spec["text"])
+		blbl.font_size = 68
+		blbl.pixel_size = 0.036
+		blbl.modulate = banner_spec["col"]
+		blbl.outline_size = 8
+		blbl.outline_modulate = Color(0, 0, 0, 0.95)
+		blbl.position = Vector3(0.0, 1.4, bz + (0.35 if bz < 0.0 else -0.35))
+		blbl.rotation_degrees.y = 0.0 if bz < 0.0 else 180.0
+		field_root.add_child(blbl)
+		_endzone_banners.append(blbl)
 
 	# Endzone Corner Pylons
 	for px in [-FIELD_HALF_W, FIELD_HALF_W]:
@@ -995,6 +1019,10 @@ func _process(delta: float) -> void:
 			_jumbotron_border_mat.albedo_color = _arch_spec["color"]
 			_jumbotron_border_mat.emission_enabled = false
 			_jumbotron_border.scale = Vector3.ONE
+	_jumbotron_ticker_timer += delta
+	if _jumbotron_ticker_timer >= 3.0:
+		_jumbotron_ticker_timer = 0.0
+		_jumbotron_ticker_idx = (_jumbotron_ticker_idx + 1) % 3
 	if _fd_flash_timer > 0.0:
 		_fd_flash_timer = maxf(0.0, _fd_flash_timer - delta)
 		var fd_mat := _fd_marker.material_override as StandardMaterial3D
@@ -2070,6 +2098,7 @@ func _flip_possession(msg: String) -> void:
 func _register_big_play(default_msg: String) -> void:
 	match_big_plays += 1
 	on_fire_streak += 1
+	_boost_crowd(0.75)
 	if on_fire_streak >= 3 and on_fire_timer <= 0.0:
 		on_fire_timer = 12.0
 		on_fire_streak = 0
@@ -2079,10 +2108,18 @@ func _register_big_play(default_msg: String) -> void:
 	else:
 		_show_callout(default_msg)
 
+func _boost_crowd(amount: float) -> void:
+	_crowd_excitement = clampf(maxf(_crowd_excitement, amount), 0.0, 1.0)
+
+func _get_crowd_jump_amplitude() -> float:
+	var fire_active: bool = on_fire_timer > 0.0 or GameState.has_relic(BlitzData.RelicId.PERMANENT_ON_FIRE)
+	return 0.12 + (_crowd_excitement * 0.85) + (0.30 if fire_active else 0.0)
+
 func _score_touchdown(for_player: bool) -> void:
+	match_tds += 1
 	shake_trauma = 0.95
 	_camera_fov_punch = 6.0
-	_crowd_excitement = 1.0
+	_boost_crowd(1.0)
 	_celebrating_td = true
 	_flash_jumbotron(Color8(250, 204, 21))
 	var td_pos: Vector3 = ball["pos"]
@@ -2374,11 +2411,11 @@ func _sync_visuals(delta: float) -> void:
 	if _crowd_multimesh != null and _crowd_multimesh.multimesh != null:
 		var mm := _crowd_multimesh.multimesh
 		var t_sec := Time.get_ticks_msec() * 0.001
-		var amp := 0.10 + (_crowd_excitement * 0.45) + (0.25 if fire_active else 0.0)
-		var freq := 4.0 + _crowd_excitement * 8.0
+		var amp := _get_crowd_jump_amplitude()
+		var freq := 4.0 + _crowd_excitement * 10.0
 		for ci in range(_crowd_base_positions.size()):
 			var bp := _crowd_base_positions[ci]
-			var bob := absf(sin(t_sec * freq + float(ci) * 0.7)) * amp
+			var bob := absf(sin(t_sec * freq + float(ci) * 0.55 + bp.z * 0.12)) * amp
 			mm.set_instance_transform(ci, Transform3D(Basis.IDENTITY, bp + Vector3(0.0, bob, 0.0)))
 
 	# 3D Behind-the-QB Chase Camera with Dynamic Pass-Flight Zoom
@@ -2445,6 +2482,15 @@ func _sync_visuals(delta: float) -> void:
 			continue
 		lbl.visible = false
 
+func _get_jumbotron_ticker_line() -> String:
+	if _jumbotron_ticker_idx == 1:
+		return "LEAD PASSING: %d YDS  |  PRESSURE: %d SACKS" % [match_pass_yds, match_sacks]
+	if _jumbotron_ticker_idx == 2:
+		var status := "ON FIRE!" if (on_fire_timer > 0.0 or GameState.has_relic(BlitzData.RelicId.PERMANENT_ON_FIRE)) else "BLITZ ARENA LIVE"
+		return "TD TRACKER: %d TDS  |  %s" % [match_tds, status]
+	return "PASS YDS: %d  •  SACKS: %d  •  TDS: %d" % [match_pass_yds, match_sacks, match_tds]
+
+	# Jumbotron update
 func _update_hud() -> void:
 	var poss_tag := "OFFENSE" if is_player_offense else "DEFENSE"
 	var q_tag := "OT" if quarter >= 5 else ("Q%d" % mini(quarter, 4))
@@ -2465,7 +2511,7 @@ func _update_hud() -> void:
 	gb_bar.value = gamebreaker
 	if _jumbotron_label != null:
 		var fire_tag := "  •  ON FIRE!" if (on_fire_timer > 0.0 or GameState.has_relic(BlitzData.RelicId.PERMANENT_ON_FIRE)) else ""
-		_jumbotron_label.text = "%s  %d  -  %d  %s\nQ%d  %02ds%s" % [
+		_jumbotron_label.text = "%s  %d  -  %d  %s\nQ%d  %02ds%s\n%s" % [
 			_arch_spec["name"],
 			player_score,
 			cpu_score,
@@ -2473,4 +2519,5 @@ func _update_hud() -> void:
 			mini(quarter, 4),
 			ceili(maxf(0.0, quarter_clock)),
 			fire_tag,
+			_get_jumbotron_ticker_line(),
 		]
