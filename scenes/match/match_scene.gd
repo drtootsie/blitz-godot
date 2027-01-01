@@ -259,6 +259,19 @@ var _wind_x: float = 0.0
 var _weather_particles: CPUParticles3D
 var _badge_labels: Array[Label] = []
 
+const PRACTICE_STEPS: Array[Dictionary] = [
+	{"id": "snap", "title": "PRACTICE 1/5: SNAP THE BALL", "prompt": "Pick a play and press [A / SPACE] to hike!"},
+	{"id": "pass", "title": "PRACTICE 2/5: THROW A PASS", "prompt": "Press [A], [X], or [Y] to pass to an open WR!"},
+	{"id": "spin_hurdle", "title": "PRACTICE 3/5: SPIN / HURDLE", "prompt": "Press [B / E] to spin juke or [Y / TAB] to hurdle!"},
+	{"id": "dive_tackle", "title": "PRACTICE 4/5: DIVE TACKLE", "prompt": "On defense, press [B / E] to dive tackle the carrier!"},
+	{"id": "fg_kick", "title": "PRACTICE 5/5: FIELD GOAL KICK", "prompt": "Press [X / Q] on 4th down to kick a Field Goal!"},
+]
+var _practice_step_idx: int = 0
+var _practice_complete: bool = false
+var _practice_panel: PanelContainer
+var _practice_title_label: Label
+var _practice_prompt_label: Label
+
 @onready var field_root: Node3D = $FieldRoot
 @onready var actors_root: Node3D = $ActorsRoot
 @onready var camera: Camera3D = $Camera3D
@@ -297,6 +310,7 @@ func _ready() -> void:
 	_build_3d_stadium()
 	_build_ball_and_badges()
 	_build_kick_and_pat_ui()
+	_build_practice_ui()
 	_build_box_score_ui()
 	_build_urgency_banner_ui()
 	_build_blitz_meter_ui()
@@ -547,8 +561,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_route_preview(_preview_play_id)
 		AudioManager.play_ui_move()
 		_show_callout("PLAY FLIPPED!" if _play_flipped else "STANDARD SET!")
-	elif phase == Phase.PRE_SNAP and is_player_offense and down == 4 and event.is_action_pressed("action_signature"):
-		if los_yard >= 40.0:
+	elif phase == Phase.PRE_SNAP and is_player_offense and (down == 4 or (GameState.is_practice_mode and _practice_step_idx == 4)) and event.is_action_pressed("action_signature"):
+		if GameState.is_practice_mode and _practice_step_idx == 4:
+			_start_fg_kick(false)
+		elif los_yard >= 40.0:
 			_attempt_field_goal()
 		else:
 			_attempt_punt()
@@ -615,6 +631,7 @@ func _attempt_field_goal() -> void:
 	_start_fg_kick(false)
 
 func _start_fg_kick(is_pat: bool) -> void:
+	_complete_practice_step("fg_kick")
 	playbook_panel.visible = false
 	phase = Phase.FG_KICK
 	_fg_is_pat = is_pat
@@ -673,6 +690,67 @@ func _step_fg_kick(delta: float) -> void:
 		else:
 			AudioManager.play_whistle()
 			_flip_possession("NO GOOD! WIDE!" if los_yard >= 38.0 else "FIELD GOAL SHORT! TURNOVER!")
+
+func _build_practice_ui() -> void:
+	var hud := get_node("HUD")
+	_practice_panel = PanelContainer.new()
+	_practice_panel.visible = GameState.is_practice_mode
+	_practice_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_practice_panel.offset_left = -430.0
+	_practice_panel.offset_top = 86.0
+	_practice_panel.offset_right = -20.0
+	_practice_panel.offset_bottom = 178.0
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	_practice_title_label = Label.new()
+	_practice_title_label.add_theme_font_size_override("font_size", 18)
+	_practice_title_label.add_theme_color_override("font_color", Color8(250, 204, 21))
+	_practice_prompt_label = Label.new()
+	_practice_prompt_label.add_theme_font_size_override("font_size", 14)
+	_practice_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_practice_title_label)
+	box.add_child(_practice_prompt_label)
+	_practice_panel.add_child(box)
+	hud.add_child(_practice_panel)
+	_refresh_practice_ui()
+
+func _refresh_practice_ui() -> void:
+	if _practice_panel == null:
+		return
+	_practice_panel.visible = GameState.is_practice_mode
+	if not GameState.is_practice_mode:
+		return
+	if _practice_complete or _practice_step_idx >= PRACTICE_STEPS.size():
+		_practice_title_label.text = "PRACTICE COMPLETE!"
+		_practice_prompt_label.text = "Free Sandbox: experiment with plays, spins, and kicks! [START] to Quit."
+		return
+	var step: Dictionary = PRACTICE_STEPS[_practice_step_idx]
+	_practice_title_label.text = String(step.get("title", "PRACTICE"))
+	_practice_prompt_label.text = String(step.get("prompt", ""))
+
+func _complete_practice_step(step_id: String) -> void:
+	if not GameState.is_practice_mode or _practice_complete:
+		return
+	if _practice_step_idx >= PRACTICE_STEPS.size():
+		return
+	var cur_id: String = String(PRACTICE_STEPS[_practice_step_idx].get("id", ""))
+	if cur_id != step_id:
+		return
+	_practice_step_idx += 1
+	AudioManager.play_ui_confirm()
+	if _practice_step_idx >= PRACTICE_STEPS.size():
+		_practice_complete = true
+		_show_callout("PRACTICE COMPLETE!")
+	else:
+		var next_id: String = String(PRACTICE_STEPS[_practice_step_idx].get("id", ""))
+		if next_id == "dive_tackle" and is_player_offense:
+			_flip_possession("DRILL: DIVE TACKLE!")
+		elif next_id == "fg_kick":
+			is_player_offense = true
+			down = 4
+			los_yard = maxf(los_yard, 55.0)
+			_setup_play()
+	_refresh_practice_ui()
 
 func _toggle_pause() -> void:
 	var paused := not get_tree().paused
@@ -1352,6 +1430,7 @@ func _snap_ball() -> void:
 		_route_preview_mesh.visible = false
 	AudioManager.play_whistle()
 	_show_callout("HIKE!" if is_player_offense else "BLITZ 'EM!")
+	_complete_practice_step("snap")
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
@@ -1569,6 +1648,8 @@ func _step_post_whistle(delta: float) -> void:
 		var dir := move_3d if move_3d.length() > 0.1 else Vector3(0, 0, -1.0 if is_player_offense else 1.0)
 		dive_vel = dir.normalized() * 44.0
 		AudioManager.play_pass()
+		if not is_player_offense:
+			_complete_practice_step("dive_tackle")
 
 	var target_vel := dive_vel if juke_timer > 0.1 else move_3d * 26.0
 	var cur_vel: Vector3 = actor["vel"]
@@ -1771,6 +1852,7 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 			_spin_burst_timer = 0.28
 			AudioManager.play_ui_move()
 			_show_callout("SPIN JUKE!")
+			_complete_practice_step("spin_hurdle")
 
 	if juke_timer <= 0.0:
 		is_diving_offense = false
@@ -2416,6 +2498,7 @@ func _throw_pass(target_idx: int) -> void:
 	ball["flight_dur"] = maxf(0.55, dist / maxf(18.0, pass_spd))
 	ball["vel"] = (to_flat - from_flat).normalized() * pass_spd
 	_show_callout("PASS AWAY!")
+	_complete_practice_step("pass")
 
 func _throw_lateral() -> void:
 	var c_idx: int = int(ball["carrier_idx"])
@@ -2716,6 +2799,10 @@ func _end_play(msg: String) -> void:
 	_show_callout(msg)
 
 func _advance_quarter() -> void:
+	if GameState.is_practice_mode:
+		quarter = 1
+		quarter_clock = 99.0
+		return
 	quarter += 1
 	quarter_clock = 35.0
 	if quarter == 2:
