@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_smart_defense_ai_and_audibles",
 		"test_expanded_playbook_and_diagrams",
 		"test_two_minute_drill_and_overtime",
 		"test_blitz_meter_and_super_moves",
@@ -293,6 +294,40 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	match_node.queue_free()
 	return true
 
+func test_smart_defense_ai_and_audibles() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Pre-snap user audible cycling updates selected_off_play and callout
+	match_node.is_player_offense = true
+	match_node.phase = match_node.Phase.PRE_SNAP
+	match_node._preview_play_id = 0
+	match_node.selected_off_play = 0
+	match_node._cycle_pre_snap_audible(1)
+	assert_eq(match_node.selected_off_play, 1, "audible cycles selected_off_play forward")
+	assert_eq("AUDIBLE:" in match_node.callout_label.text, true, "audible shows play name callout")
+
+	# Smart AI tracks last 3 plays: pass-heavy -> BLITZ_PASS
+	match_node._user_play_history.clear()
+	match_node._record_user_play(BlitzData.OffensePlayId.DA_BOMB)
+	match_node._record_user_play(BlitzData.OffensePlayId.HAIL_MARY)
+	assert_eq(match_node._get_ai_defense_tendency(), "BLITZ_PASS", "2 passes triggers BLITZ_PASS")
+
+	# Run-heavy -> STACK_BOX (sliding window of 3)
+	match_node._record_user_play(BlitzData.OffensePlayId.QB_SWEEP)
+	match_node._record_user_play(BlitzData.OffensePlayId.QB_SWEEP)
+	assert_eq(match_node._user_play_history.size(), 3, "history capped at 3 plays")
+	assert_eq(match_node._get_ai_defense_tendency(), "STACK_BOX", "2 runs in last 3 triggers STACK_BOX")
+
+	# Step live play under STACK_BOX without errors
+	match_node._setup_play()
+	match_node._snap_ball()
+	match_node._step_live_play(0.05)
+	assert_eq(match_node._ai_def_mode, "STACK_BOX", "AI retains STACK_BOX mode during live play")
+	match_node.queue_free()
+	return true
+
 func test_expanded_playbook_and_diagrams() -> bool:
 	var off_names: Array[String] = []
 	for p: Dictionary in BlitzData.OFFENSE_PLAYS:
@@ -309,24 +344,24 @@ func test_expanded_playbook_and_diagrams() -> bool:
 	for expected_def: String in ["ALL-OUT ZERO", "SPY CONTAIN", "ZONE BLITZ", "GOAL LINE STAND"]:
 		assert_eq(expected_def in def_names, true, "defense playbook includes %s" % expected_def)
 
-	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
-	var match_node := packed.instantiate()
-	root.add_child(match_node)
-	match_node._update_route_preview(BlitzData.OffensePlayId.HB_PASS)
-	assert_eq(match_node._route_preview_mesh.visible, true, "3D route preview renders for HB_PASS")
-	match_node._flip_possession("TEST")
+	var packed_ep := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_ep := packed_ep.instantiate()
+	root.add_child(match_ep)
+	match_ep._update_route_preview(BlitzData.OffensePlayId.HB_PASS)
+	assert_eq(match_ep._route_preview_mesh.visible, true, "3D route preview renders for HB_PASS")
+	match_ep._flip_possession("TEST")
 	for def_id: int in [
 		BlitzData.DefensePlayId.ALL_OUT_ZERO,
 		BlitzData.DefensePlayId.ZONE_BLITZ,
 		BlitzData.DefensePlayId.GOAL_LINE_STAND,
 		BlitzData.DefensePlayId.ROBBER_TRAP,
 	]:
-		match_node.selected_def_play = def_id
-		match_node._setup_play()
-		match_node._snap_ball()
-		match_node._step_live_play(0.05)
-	assert_eq(match_node.defense.size(), 5, "exotic defense plays step cleanly with 5 defenders")
-	match_node.queue_free()
+		match_ep.selected_def_play = def_id
+		match_ep._setup_play()
+		match_ep._snap_ball()
+		match_ep._step_live_play(0.05)
+	assert_eq(match_ep.defense.size(), 5, "exotic defense plays step cleanly with 5 defenders")
+	match_ep.queue_free()
 	return true
 
 func test_two_minute_drill_and_overtime() -> bool:
