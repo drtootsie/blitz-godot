@@ -1194,7 +1194,7 @@ func _step_post_whistle(delta: float) -> void:
 				GameState.save_meta()
 				_apply_impact_feel(0.90, 0.09)
 				_flash_screen(Color8(239, 68, 68))
-				AudioManager.play_tackle()
+				AudioManager.play_heavy_hit()
 				_rumble(0.80, 0.95, 0.28)
 				if _late_hit_combo >= 3:
 					_show_callout("DOGPILE x%d! UNSTOPPABLE!" % _late_hit_combo)
@@ -1492,6 +1492,7 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 					best_sw_d = sd
 					best_sw = si
 			user_def_idx = best_sw
+			defense[user_def_idx]["node"].call("trigger_switch_pulse")
 		if Input.is_action_just_pressed("p2_juke") and _p2_juke_timer <= 0.0:
 			_p2_juke_timer = 0.40
 			var p2_d: Vector3 = p2_move_3d if p2_move_3d.length() > 0.1 else (ball_flat - defense[user_def_idx]["pos"]).normalized()
@@ -1586,6 +1587,7 @@ func _step_player_defense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 				best_d = dist
 				best_i = i
 		user_def_idx = best_i
+		defense[user_def_idx]["node"].call("trigger_switch_pulse")
 		AudioManager.play_ui_move()
 
 	if _buffered_pass > 0.0:
@@ -1830,7 +1832,8 @@ func _step_ball_flight_and_fumble(delta: float) -> void:
 					_spawn_impact_burst(b_flat, Color8(239, 68, 68), 26, true)
 					_crowd_excitement = 0.9
 					_flash_jumbotron(Color8(239, 68, 68))
-					AudioManager.play_touchdown()
+					AudioManager.play_turnover_stinger()
+					AudioManager.play_crowd_roar()
 					_flip_possession("INTERCEPTED!")
 				else:
 					on_fire_streak = 0
@@ -1961,7 +1964,7 @@ func _trigger_fumble(at_pos: Vector3) -> void:
 	_crowd_excitement = 1.0
 	_apply_impact_feel(0.85, 0.09)
 	_flash_jumbotron(Color8(239, 68, 68))
-	AudioManager.play_tackle()
+	AudioManager.play_heavy_hit()
 	AudioManager.play_fumble_stinger()
 	_show_callout("FUMBLE! LOOSE BALL!")
 
@@ -1969,7 +1972,7 @@ func _blast_group(group: Array[Dictionary], origin: Vector3, radius: float) -> v
 	_apply_impact_feel(0.75, 0.06)
 	_spawn_impact_burst(origin, Color8(250, 204, 21), 30, true)
 	_spawn_shockwave_ring(origin, Color8(250, 204, 21))
-	AudioManager.play_tackle()
+	AudioManager.play_heavy_hit()
 	for p in group:
 		var offset: Vector3 = p["pos"] - origin
 		offset.y = 0.0
@@ -1983,7 +1986,10 @@ func _blast_group(group: Array[Dictionary], origin: Vector3, radius: float) -> v
 func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 	_apply_impact_feel(0.95 if big_hit else 0.75, 0.11 if big_hit else 0.08, 5.5 if big_hit else 2.5)
 	_crowd_excitement = 0.95 if big_hit else 0.8
-	AudioManager.play_tackle()
+	if big_hit:
+		AudioManager.play_heavy_hit()
+	else:
+		AudioManager.play_tackle()
 	_rumble(0.85 if big_hit else 0.55, 1.0 if big_hit else 0.80, 0.32 if big_hit else 0.22)
 
 	var c_idx: int = int(ball["carrier_idx"])
@@ -2010,7 +2016,8 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 	var old_los := los_yard
 	var new_yard := _z_to_yard(ball["pos"].z)
 	var gained := roundi(new_yard - old_los)
-	var is_sack := (c_idx == 0 and new_yard < old_los - 0.5) or gained <= -2
+	var is_sack := (c_idx == 0 and (new_yard < old_los - 0.5 or gained <= -1))
+	var is_tfl := (c_idx != 0 and gained <= -1)
 	los_yard = maxf(5.0, new_yard)
 	var gain_tag := ("+%d YDS!" % gained) if gained > 0 else (("%d YDS!" % gained) if gained < 0 else "NO GAIN!")
 	if los_yard >= first_down_yard:
@@ -2024,18 +2031,28 @@ func _handle_tackle(tackler: Dictionary = {}, big_hit: bool = false) -> void:
 		down += 1
 		if down > 4:
 			_flash_jumbotron(Color8(56, 189, 248))
+			AudioManager.play_turnover_stinger()
 			AudioManager.play_crowd_roar()
 			_end_play("TURNOVER ON DOWNS!")
 			_flip_possession("TURNOVER ON DOWNS!")
 		elif is_sack:
 			if not is_player_offense:
 				match_sacks += 1
+			_apply_impact_feel(0.35, 0.04, 6.5)
 			_flash_jumbotron(Color8(249, 115, 22))
 			AudioManager.play_crowd_roar()
 			if not is_player_offense and big_hit:
 				_end_play("SACK! CRUSHED! %s" % gain_tag)
 			else:
 				_end_play("SACK! %s (B: LATE HIT!)" % gain_tag)
+		elif is_tfl:
+			_apply_impact_feel(0.25, 0.03, 4.5)
+			_flash_jumbotron(Color8(249, 115, 22))
+			AudioManager.play_crowd_roar()
+			if not is_player_offense and big_hit:
+				_end_play("TFL! CRUSHED! %s" % gain_tag)
+			else:
+				_end_play("TFL! %s (B: LATE HIT!)" % gain_tag)
 		elif big_hit and not is_player_offense:
 			_end_play("CRUSHED! %s (B: LATE HIT!)" % gain_tag)
 		else:
@@ -2238,7 +2255,7 @@ func _get_callout_color(text: String) -> Color:
 	var upper := text.to_upper()
 	if "TOUCHDOWN" in upper or "FIRST DOWN" in upper or "ON FIRE" in upper or "GAMEBREAKER" in upper or "HALFTIME" in upper:
 		return Color8(250, 204, 21)
-	if "CRUSHED" in upper or "SACK" in upper or "FUMBLE" in upper or "LATE HIT" in upper or "INTERCEPTED" in upper or "TACKLED" in upper or "TURNOVER" in upper or "SHOVE" in upper:
+	if "CRUSHED" in upper or "SACK" in upper or "TFL" in upper or "FUMBLE" in upper or "LATE HIT" in upper or "INTERCEPTED" in upper or "TACKLED" in upper or "TURNOVER" in upper or "SHOVE" in upper:
 		return Color8(248, 113, 113)
 	if "SPIN" in upper or "DIVING" in upper or "CAUGHT" in upper or "PASS" in upper or "TELEPORT" in upper or "WARP" in upper or "SWAT" in upper or "HURDLE" in upper or "STIFF ARM" in upper:
 		return Color8(56, 189, 248)
@@ -2249,7 +2266,7 @@ func _show_callout(text: String) -> void:
 	callout_label.add_theme_color_override("font_color", _get_callout_color(text))
 	callout_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
 	callout_label.add_theme_constant_override("outline_size", 6)
-	var is_major := ("TOUCHDOWN" in text or "SACK" in text or "CRUSHED" in text or "ON FIRE" in text or "INTERCEPTED" in text or "OVERTIME" in text)
+	var is_major := ("TOUCHDOWN" in text or "SACK" in text or "TFL" in text or "CRUSHED" in text or "ON FIRE" in text or "INTERCEPTED" in text or "OVERTIME" in text)
 	callout_label.pivot_offset = callout_label.size * 0.5
 	callout_label.scale = Vector2(1.55, 1.55) if is_major else Vector2(1.32, 1.32)
 	var tw := create_tween()
@@ -2279,7 +2296,7 @@ func _sync_visuals(delta: float) -> void:
 		var diving := (is_user and juke_timer > 0.05)
 		rig.call("set_ring_visible", is_user or is_blitz_danger)
 		if is_user:
-			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(56, 189, 248))
+			rig.call("set_ring_color", Color8(249, 115, 22) if fire_active else Color8(34, 211, 238))
 		elif is_blitz_danger:
 			rig.call("set_ring_color", Color8(239, 68, 68))
 		rig.call("update_anim", delta, d["vel"], float(d["stun"]) > 0.0, diving, false, is_user and fire_active, false)
