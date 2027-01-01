@@ -7,6 +7,7 @@ const SCENES := {
 	"match": preload("res://scenes/match/match_scene.tscn"),
 	"relic_draft": preload("res://scenes/ui/relic_draft_screen.tscn"),
 	"curse_pact": preload("res://scenes/ui/curse_pact_screen.tscn"),
+	"trophy_room": preload("res://scenes/ui/trophy_room_screen.tscn"),
 }
 
 @onready var screen_root: Node = $ScreenRoot

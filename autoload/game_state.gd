@@ -17,6 +17,12 @@ var unlocked_archetypes: Array[int] = [
 var runs_won: int = 0
 var total_touchdowns: int = 0
 var total_late_hits: int = 0
+var career_high_score: int = 0
+var career_longest_td: int = 0
+var career_most_sacks: int = 0
+var career_win_streak: int = 0
+var career_best_win_streak: int = 0
+var unlocked_trophies: Array[int] = []
 
 # Active Run State
 var is_two_player: bool = false
@@ -45,6 +51,15 @@ func load_meta() -> void:
 	runs_won = int(data.get("runs_won", 0))
 	total_touchdowns = int(data.get("total_touchdowns", 0))
 	total_late_hits = int(data.get("total_late_hits", 0))
+	career_high_score = int(data.get("career_high_score", 0))
+	career_longest_td = int(data.get("career_longest_td", 0))
+	career_most_sacks = int(data.get("career_most_sacks", 0))
+	career_win_streak = int(data.get("career_win_streak", 0))
+	career_best_win_streak = int(data.get("career_best_win_streak", 0))
+	var saved_trophies: Array = data.get("unlocked_trophies", [])
+	unlocked_trophies.clear()
+	for tid in saved_trophies:
+		unlocked_trophies.append(int(tid))
 	var saved_unlocked: Array = data.get("unlocked_archetypes", [])
 	if not saved_unlocked.is_empty():
 		unlocked_archetypes.clear()
@@ -58,6 +73,12 @@ func save_meta() -> void:
 		"runs_won": runs_won,
 		"total_touchdowns": total_touchdowns,
 		"total_late_hits": total_late_hits,
+		"career_high_score": career_high_score,
+		"career_longest_td": career_longest_td,
+		"career_most_sacks": career_most_sacks,
+		"career_win_streak": career_win_streak,
+		"career_best_win_streak": career_best_win_streak,
+		"unlocked_trophies": unlocked_trophies,
 	}
 	var f := FileAccess.open(META_SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -144,6 +165,40 @@ func advance_round(won: bool) -> void:
 
 func is_run_complete() -> bool:
 	return current_round >= TOTAL_ROUNDS
+
+func is_trophy_unlocked(trophy_id: int) -> bool:
+	return trophy_id in unlocked_trophies
+
+func unlock_trophy(trophy_id: int) -> bool:
+	if trophy_id in unlocked_trophies:
+		return false
+	unlocked_trophies.append(trophy_id)
+	return true
+
+func record_match_result(p_score: int, sacks: int, longest_td: int, won: bool, is_champ: bool) -> Array[int]:
+	career_high_score = maxi(career_high_score, p_score)
+	career_longest_td = maxi(career_longest_td, longest_td)
+	career_most_sacks = maxi(career_most_sacks, sacks)
+	if won:
+		career_win_streak += 1
+		career_best_win_streak = maxi(career_best_win_streak, career_win_streak)
+	else:
+		career_win_streak = 0
+	var newly_unlocked: Array[int] = []
+	if won and unlock_trophy(BlitzData.TrophyId.FIRST_WIN):
+		newly_unlocked.append(BlitzData.TrophyId.FIRST_WIN)
+	if longest_td >= 60 and unlock_trophy(BlitzData.TrophyId.LONG_BOMB):
+		newly_unlocked.append(BlitzData.TrophyId.LONG_BOMB)
+	if sacks >= 3 and unlock_trophy(BlitzData.TrophyId.SACK_MASTER):
+		newly_unlocked.append(BlitzData.TrophyId.SACK_MASTER)
+	if career_best_win_streak >= 3 and unlock_trophy(BlitzData.TrophyId.STREAK_KING):
+		newly_unlocked.append(BlitzData.TrophyId.STREAK_KING)
+	if p_score >= 28 and unlock_trophy(BlitzData.TrophyId.HIGH_ROLLER):
+		newly_unlocked.append(BlitzData.TrophyId.HIGH_ROLLER)
+	if is_champ and won and unlock_trophy(BlitzData.TrophyId.CHAMPION):
+		newly_unlocked.append(BlitzData.TrophyId.CHAMPION)
+	save_meta()
+	return newly_unlocked
 
 func request_screen(screen_name: String) -> void:
 	screen_requested.emit(screen_name)
