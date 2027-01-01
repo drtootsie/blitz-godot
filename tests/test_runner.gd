@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_expanded_playbook_and_diagrams",
 		"test_two_minute_drill_and_overtime",
 		"test_blitz_meter_and_super_moves",
 		"test_kickoff_and_punt_return",
@@ -42,8 +43,8 @@ func test_data_tables() -> bool:
 	assert_eq(BlitzData.TEAMS.size(), 9, "9 teams")
 	assert_eq(BlitzData.RELICS.size(), 6, "6 relics")
 	assert_eq(BlitzData.DUO_RELICS.size(), 3, "3 duo relics")
-	assert_eq(BlitzData.OFFENSE_PLAYS.size(), 8, "8 offense plays")
-	assert_eq(BlitzData.DEFENSE_PLAYS.size(), 6, "6 defense plays")
+	assert_eq(BlitzData.OFFENSE_PLAYS.size(), 14, "14 offense plays")
+	assert_eq(BlitzData.DEFENSE_PLAYS.size(), 10, "10 defense plays")
 	return true
 
 func test_duo_relic_synergy() -> bool:
@@ -289,6 +290,42 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_expanded_playbook_and_diagrams() -> bool:
+	var off_names: Array[String] = []
+	for p: Dictionary in BlitzData.OFFENSE_PLAYS:
+		off_names.append(String(p["name"]))
+		var routes: Dictionary = p.get("routes", {})
+		assert_eq(routes.size(), 4, "offense play %s has 4 routes" % String(p["name"]))
+	for expected_name: String in ["FLEA FLICKER", "HB PASS", "STATUE LIBERTY", "SCREEN PASS", "HAIL MARY", "QUICK SLANT"]:
+		assert_eq(expected_name in off_names, true, "offense playbook includes %s" % expected_name)
+
+	var def_names: Array[String] = []
+	for d: Dictionary in BlitzData.DEFENSE_PLAYS:
+		def_names.append(String(d["name"]))
+		assert_eq(String(d.get("diagram", "")) != "", true, "defense play %s has diagram" % String(d["name"]))
+	for expected_def: String in ["ALL-OUT ZERO", "SPY CONTAIN", "ZONE BLITZ", "GOAL LINE STAND"]:
+		assert_eq(expected_def in def_names, true, "defense playbook includes %s" % expected_def)
+
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+	match_node._update_route_preview(BlitzData.OffensePlayId.HB_PASS)
+	assert_eq(match_node._route_preview_mesh.visible, true, "3D route preview renders for HB_PASS")
+	match_node._flip_possession("TEST")
+	for def_id: int in [
+		BlitzData.DefensePlayId.ALL_OUT_ZERO,
+		BlitzData.DefensePlayId.ZONE_BLITZ,
+		BlitzData.DefensePlayId.GOAL_LINE_STAND,
+		BlitzData.DefensePlayId.ROBBER_TRAP,
+	]:
+		match_node.selected_def_play = def_id
+		match_node._setup_play()
+		match_node._snap_ball()
+		match_node._step_live_play(0.05)
+	assert_eq(match_node.defense.size(), 5, "exotic defense plays step cleanly with 5 defenders")
 	match_node.queue_free()
 	return true
 
