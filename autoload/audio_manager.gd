@@ -2,10 +2,38 @@ extends Node
 
 const SAMPLE_RATE := 22050.0
 const POOL_SIZE := 4
+const ANNOUNCER_COOLDOWN_SEC := 0.55
+const ANNOUNCER_MAX_QUEUE := 4
+
+signal announcer_callout(line: String)
+
+const ANNOUNCER_STINGERS: Dictionary = {
+	"HE'S ON FIRE!": [
+		{"f0": 440.0, "f1": 880.0, "duration": 0.22, "amp": 0.34, "noise": 0.08},
+		{"f0": 554.37, "f1": 1108.73, "duration": 0.22, "amp": 0.26, "noise": 0.06},
+		{"f0": 659.25, "f1": 1318.51, "duration": 0.24, "amp": 0.22, "noise": 0.05},
+	],
+	"BOOM!": [
+		{"f0": 180.0, "f1": 52.0, "duration": 0.24, "amp": 0.48, "noise": 0.42},
+		{"f0": 360.0, "f1": 120.0, "duration": 0.16, "amp": 0.30, "noise": 0.55},
+	],
+	"INTERCEPTED!": [
+		{"f0": 740.0, "f1": 370.0, "duration": 0.24, "amp": 0.36, "noise": 0.16},
+		{"f0": 554.37, "f1": 277.18, "duration": 0.24, "amp": 0.28, "noise": 0.12},
+	],
+	"FOURTH DOWN!": [
+		{"f0": 293.66, "f1": 293.66, "duration": 0.22, "amp": 0.34, "noise": 0.08},
+		{"f0": 440.0, "f1": 432.0, "duration": 0.24, "amp": 0.26, "noise": 0.06},
+	],
+}
 
 var _players: Array[AudioStreamPlayer] = []
 var _playbacks: Array[AudioStreamGeneratorPlayback] = []
 var _next_voice: int = 0
+var _announcer_queue: Array[Dictionary] = []
+var _announcer_cooldown: float = 0.0
+var last_announcer_line: String = ""
+var announcer_history: Array[String] = []
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -158,3 +186,69 @@ func play_touchdown() -> void:
 		{"f0": 440.0, "f1": 880.0, "duration": 0.28, "amp": 0.34, "noise": 0.05},
 		{"f0": 160.0, "f1": 240.0, "duration": 0.42, "amp": 0.30, "noise": 0.92},
 	], &"SFX")
+
+func _process(delta: float) -> void:
+	if _announcer_cooldown > 0.0:
+		_announcer_cooldown = maxf(0.0, _announcer_cooldown - delta)
+	if _announcer_cooldown <= 0.0 and not _announcer_queue.is_empty():
+		var entry: Dictionary = _announcer_queue.pop_front()
+		_play_announcer_entry(entry)
+
+func queue_announcer_callout(line: String, priority: bool = false) -> void:
+	var clean: String = line.strip_edges().to_upper()
+	if clean.is_empty():
+		return
+	for existing: Dictionary in _announcer_queue:
+		if String(existing.get("line", "")) == clean:
+			return
+	var entry: Dictionary = {"line": clean}
+	if _announcer_cooldown <= 0.0 and _announcer_queue.is_empty():
+		_play_announcer_entry(entry)
+		return
+	if priority:
+		_announcer_queue.push_front(entry)
+	else:
+		_announcer_queue.append(entry)
+	while _announcer_queue.size() > ANNOUNCER_MAX_QUEUE:
+		_announcer_queue.pop_back()
+
+func play_announcer_stinger(line: String) -> void:
+	var clean: String = line.strip_edges().to_upper()
+	if clean.is_empty():
+		return
+	_play_announcer_entry({"line": clean})
+
+func get_announcer_queue_size() -> int:
+	return _announcer_queue.size()
+
+func clear_announcer_queue() -> void:
+	_announcer_queue.clear()
+	_announcer_cooldown = 0.0
+	last_announcer_line = ""
+	announcer_history.clear()
+
+func _play_announcer_entry(entry: Dictionary) -> void:
+	var line: String = String(entry.get("line", ""))
+	if line.is_empty():
+		return
+	last_announcer_line = line
+	announcer_history.append(line)
+	if announcer_history.size() > 16:
+		announcer_history.pop_front()
+	_announcer_cooldown = ANNOUNCER_COOLDOWN_SEC
+	announcer_callout.emit(line)
+	var pitch_var: float = randf_range(0.94, 1.06)
+	var template: Array = ANNOUNCER_STINGERS.get(line, [
+		{"f0": 392.0, "f1": 587.33, "duration": 0.18, "amp": 0.30, "noise": 0.10},
+	])
+	var pitched_layers: Array[Dictionary] = []
+	for layer_var in template:
+		var layer: Dictionary = layer_var
+		pitched_layers.append({
+			"f0": float(layer.get("f0", 392.0)) * pitch_var,
+			"f1": float(layer.get("f1", 392.0)) * pitch_var,
+			"duration": float(layer.get("duration", 0.18)),
+			"amp": float(layer.get("amp", 0.30)),
+			"noise": float(layer.get("noise", 0.08)),
+		})
+	play_layered(pitched_layers, &"SFX")

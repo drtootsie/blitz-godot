@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_arcade_announcer_queue",
 		"test_release_config_and_presets",
 		"test_player_rig_blitz_visuals",
 	]:
@@ -282,6 +283,25 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_arcade_announcer_queue() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for announcer")
+	am.call("clear_announcer_queue")
+	am.call("queue_announcer_callout", "BOOM!")
+	assert_eq(String(am.last_announcer_line), "BOOM!", "first announcer callout dispatches immediately")
+	am.call("queue_announcer_callout", "FOURTH DOWN!")
+	am.call("queue_announcer_callout", "FOURTH DOWN!")
+	assert_eq(int(am.call("get_announcer_queue_size")), 1, "duplicate queued callout is deduplicated")
+	am.call("queue_announcer_callout", "HE'S ON FIRE!", true)
+	assert_eq(int(am.call("get_announcer_queue_size")), 2, "priority callout queues ahead")
+	am.call("_process", 0.65)
+	assert_eq(String(am.last_announcer_line), "HE'S ON FIRE!", "priority callout plays next after cooldown")
+	am.call("_process", 0.65)
+	assert_eq(String(am.last_announcer_line), "FOURTH DOWN!", "queued callout plays after cooldown")
+	am.call("play_announcer_stinger", "INTERCEPTED!")
+	assert_eq(String(am.last_announcer_line), "INTERCEPTED!", "play_announcer_stinger plays stinger")
 	return true
 
 func test_release_config_and_presets() -> bool:
