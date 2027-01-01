@@ -21,6 +21,7 @@ var _jersey_mat: StandardMaterial3D
 var _pad_mat: StandardMaterial3D
 var _base_team_col: Color = Color8(56, 189, 248)
 var _flash_timer: float = 0.0
+var _switch_pulse_timer: float = 0.0
 var _was_stunned: bool = false
 var _was_diving: bool = false
 var _was_celebrating: bool = false
@@ -125,10 +126,11 @@ func _ensure_built() -> void:
 	# Ground Selection Ring + Overhead Active Player Beacon
 	_ring = MeshInstance3D.new()
 	var rm := TorusMesh.new()
-	rm.inner_radius = 0.92
-	rm.outer_radius = 1.28
+	rm.inner_radius = 0.88
+	rm.outer_radius = 1.38
 	_ring.mesh = rm
 	_ring_mat = _make_mat(Color8(250, 204, 21), true, true)
+	_ring_mat.emission_energy_multiplier = 1.8
 	_ring.material_override = _ring_mat
 	_ring.position = Vector3(0.0, 0.06, 0.0)
 	_ring.visible = false
@@ -136,11 +138,12 @@ func _ensure_built() -> void:
 
 	_indicator_arrow = MeshInstance3D.new()
 	var am := PrismMesh.new()
-	am.size = Vector3(0.55, 0.55, 0.55)
+	am.size = Vector3(0.68, 0.72, 0.68)
 	_indicator_arrow.mesh = am
 	_indicator_mat = _make_mat(Color8(250, 204, 21), true, true)
+	_indicator_mat.emission_energy_multiplier = 2.0
 	_indicator_arrow.material_override = _indicator_mat
-	_indicator_arrow.position = Vector3(0.0, 2.95, 0.0)
+	_indicator_arrow.position = Vector3(0.0, 3.05, 0.0)
 	_indicator_arrow.rotation_degrees = Vector3(180.0, 0.0, 0.0)
 	_indicator_arrow.visible = false
 	add_child(_indicator_arrow)
@@ -171,6 +174,12 @@ func trigger_squash(s: Vector3) -> void:
 	_ensure_built()
 	_body_pivot.scale = s
 
+func trigger_switch_pulse() -> void:
+	_ensure_built()
+	_switch_pulse_timer = 0.30
+	_ring_mat.emission_energy_multiplier = 3.2
+	_indicator_mat.emission_energy_multiplier = 3.4
+
 func trigger_hit_flash() -> void:
 	_ensure_built()
 	_flash_timer = 0.20
@@ -184,11 +193,20 @@ func trigger_hit_flash() -> void:
 
 func update_anim(delta: float, vel: Vector3, stunned: bool, diving: bool, spinning: bool, on_fire: bool, celebrating: bool = false) -> void:
 	_ensure_built()
+	if _switch_pulse_timer > 0.0:
+		_switch_pulse_timer = maxf(0.0, _switch_pulse_timer - delta)
+		if _switch_pulse_timer <= 0.0:
+			_ring_mat.emission_energy_multiplier = 1.8
+			_indicator_mat.emission_energy_multiplier = 2.0
+
 	if _ring.visible:
 		var t_ms := Time.get_ticks_msec()
-		var r_pulse := 1.0 + 0.12 * sin(t_ms * 0.014)
+		var pulse_boost := 1.0 + (clampf(_switch_pulse_timer / 0.30, 0.0, 1.0) * 0.45)
+		var r_pulse := (1.0 + 0.14 * sin(t_ms * 0.014)) * pulse_boost
 		_ring.scale = Vector3(r_pulse, 1.0, r_pulse)
-		_indicator_arrow.position.y = 2.95 + 0.18 * sin(t_ms * 0.012)
+		_indicator_arrow.position.y = 3.05 + 0.22 * sin(t_ms * 0.012)
+		var arrow_scale := 1.0 + (clampf(_switch_pulse_timer / 0.30, 0.0, 1.0) * 0.55)
+		_indicator_arrow.scale = Vector3(arrow_scale, arrow_scale, arrow_scale)
 		_indicator_arrow.rotation.y += delta * 3.5
 
 	if _flash_timer > 0.0:

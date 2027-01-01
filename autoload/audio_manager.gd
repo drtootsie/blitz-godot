@@ -119,13 +119,31 @@ func play_tackle_crunch() -> void:
 		{"f0": 620.0 * p, "f1": 180.0, "duration": 0.08, "amp": 0.30, "noise": 0.85},
 	], &"SFX")
 
+func play_heavy_hit() -> void:
+	var p := randf_range(0.90, 1.06)
+	play_layered([
+		{"f0": 95.0 * p, "f1": 28.0, "duration": 0.28, "amp": 0.62, "noise": 0.35},
+		{"f0": 240.0 * p, "f1": 55.0, "duration": 0.18, "amp": 0.45, "noise": 0.65},
+		{"f0": 920.0 * p, "f1": 210.0, "duration": 0.09, "amp": 0.38, "noise": 0.90},
+	], &"SFX")
+
 func play_crowd_roar() -> void:
-	play_tone(160.0, 240.0, 0.42, 0.32, 0.92, &"SFX")
+	play_layered([
+		{"f0": 150.0, "f1": 245.0, "duration": 0.46, "amp": 0.32, "noise": 0.94},
+		{"f0": 290.0, "f1": 380.0, "duration": 0.38, "amp": 0.18, "noise": 0.85},
+	], &"SFX")
 
 func play_fumble_stinger() -> void:
 	play_layered([
 		{"f0": 520.0, "f1": 220.0, "duration": 0.24, "amp": 0.34, "noise": 0.25},
 		{"f0": 390.0, "f1": 165.0, "duration": 0.24, "amp": 0.22, "noise": 0.10},
+	], &"SFX")
+
+func play_turnover_stinger() -> void:
+	play_layered([
+		{"f0": 620.0, "f1": 310.0, "duration": 0.30, "amp": 0.38, "noise": 0.20},
+		{"f0": 465.0, "f1": 232.0, "duration": 0.30, "amp": 0.28, "noise": 0.12},
+		{"f0": 185.0, "f1": 92.0, "duration": 0.32, "amp": 0.35, "noise": 0.45},
 	], &"SFX")
 
 func play_on_fire() -> void:

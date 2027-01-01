@@ -127,7 +127,7 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	match_node._throw_pass(1)
 	assert_eq(float(match_node.ball["end_pos"].x) > float(match_node.offense[1]["pos"].x), true, "pass leads laterally along WR velocity")
 
-	# Big-hit dive tackle + sack callout on defense
+	# Big-hit dive tackle + sack + TFL callout on defense
 	match_node._flip_possession("TEST")
 	match_node._setup_play()
 	match_node._snap_ball()
@@ -137,6 +137,21 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	assert_eq("CRUSHED!" in match_node.callout_label.text, true, "big hit shows CRUSHED!")
 	assert_eq("SACK!" in match_node.callout_label.text, true, "behind-LOS big hit shows SACK!")
 
+	match_node._setup_play()
+	match_node._snap_ball()
+	match_node.ball["in_air"] = false
+	match_node.ball["carrier_idx"] = 1
+	match_node.ball["pos"] = match_node.offense[0]["pos"] + Vector3(0.0, 1.3, -3.0)
+	match_node._handle_tackle(match_node.defense[0], true)
+	assert_eq("TFL!" in match_node.callout_label.text, true, "non-QB behind-LOS tackle shows TFL!")
+	assert_eq(match_node._get_callout_color("TFL! CRUSHED!"), Color8(248, 113, 113), "TFL callout is red")
+
+	# Active defender switch pulse clarity
+	var def_rig: Node3D = match_node.defense[0]["node"]
+	assert_eq(def_rig.has_method("trigger_switch_pulse"), true, "PlayerRig has trigger_switch_pulse()")
+	def_rig.call("trigger_switch_pulse")
+	assert_eq(float(def_rig._switch_pulse_timer) > 0.0, true, "trigger_switch_pulse activates pulse timer")
+
 	# Color-coded callouts
 	assert_eq(match_node._get_callout_color("TOUCHDOWN! +7 PTS"), Color8(250, 204, 21), "TD callout is gold")
 	assert_eq(match_node._get_callout_color("SACK! CRUSHED!"), Color8(248, 113, 113), "Sack/Crushed callout is red")
@@ -144,7 +159,7 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 
 	# AudioManager methods exist
 	var am := root.get_node_or_null("AudioManager")
-	assert_eq(am != null and am.has_method("play_tackle_crunch") and am.has_method("play_crowd_roar") and am.has_method("play_fumble_stinger") and am.has_method("play_on_fire") and am.has_method("play_swat"), true, "AudioManager upgraded cues present")
+	assert_eq(am != null and am.has_method("play_tackle_crunch") and am.has_method("play_heavy_hit") and am.has_method("play_crowd_roar") and am.has_method("play_fumble_stinger") and am.has_method("play_turnover_stinger") and am.has_method("play_on_fire") and am.has_method("play_swat"), true, "AudioManager upgraded cues present")
 
 	# 4th-down field goal + Box Score + 2P InputMap
 	match_node.is_player_offense = true
@@ -258,8 +273,11 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 	var audio_mgr := root.get_node_or_null("AudioManager")
 	if audio_mgr != null:
 		audio_mgr.call("play_tackle_crunch")
+		audio_mgr.call("play_heavy_hit")
+		audio_mgr.call("play_crowd_roar")
 		audio_mgr.call("play_touchdown")
 		audio_mgr.call("play_fumble_stinger")
+		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
 	return true
