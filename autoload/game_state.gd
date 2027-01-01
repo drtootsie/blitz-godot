@@ -17,6 +17,7 @@ var unlocked_archetypes: Array[int] = [
 var runs_won: int = 0
 var total_touchdowns: int = 0
 var total_late_hits: int = 0
+var rumble_enabled: bool = true
 
 # Active Run State
 var is_two_player: bool = false
@@ -45,6 +46,7 @@ func load_meta() -> void:
 	runs_won = int(data.get("runs_won", 0))
 	total_touchdowns = int(data.get("total_touchdowns", 0))
 	total_late_hits = int(data.get("total_late_hits", 0))
+	rumble_enabled = bool(data.get("rumble_enabled", true))
 	var saved_unlocked: Array = data.get("unlocked_archetypes", [])
 	if not saved_unlocked.is_empty():
 		unlocked_archetypes.clear()
@@ -58,6 +60,7 @@ func save_meta() -> void:
 		"runs_won": runs_won,
 		"total_touchdowns": total_touchdowns,
 		"total_late_hits": total_late_hits,
+		"rumble_enabled": rumble_enabled,
 	}
 	var f := FileAccess.open(META_SAVE_PATH, FileAccess.WRITE)
 	if f != null:

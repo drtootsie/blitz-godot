@@ -210,8 +210,14 @@ var _badge_labels: Array[Label] = []
 @onready var end_label: Label = %EndLabel
 @onready var end_button: Button = %EndButton
 @onready var pause_panel: PanelContainer = %PausePanel
+@onready var pause_main_vbox: VBoxContainer = $HUD/PausePanel/VBox
 @onready var resume_button: Button = %ResumeButton
+@onready var restart_button: Button = %RestartButton
+@onready var controls_button: Button = %ControlsButton
+@onready var rumble_button: Button = %RumbleButton
 @onready var quit_run_button: Button = %QuitRunButton
+@onready var controls_sub_panel: VBoxContainer = %ControlsSubPanel
+@onready var controls_back_button: Button = %ControlsBackButton
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -225,10 +231,16 @@ func _ready() -> void:
 	pause_panel.visible = false
 	end_button.pressed.connect(_on_end_continue)
 	resume_button.pressed.connect(_toggle_pause)
+	restart_button.pressed.connect(_restart_match)
+	controls_button.pressed.connect(func() -> void: _show_pause_controls(true))
+	rumble_button.pressed.connect(_toggle_rumble)
+	controls_back_button.pressed.connect(func() -> void: _show_pause_controls(false))
 	quit_run_button.pressed.connect(func() -> void:
 		get_tree().paused = false
 		GameState.request_screen("title")
 	)
+	_wire_pause_focus_neighbors()
+	_refresh_rumble_button()
 	_setup_play()
 
 func _ensure_flip_input() -> void:
@@ -245,6 +257,8 @@ func _ensure_flip_input() -> void:
 		InputMap.action_add_event("action_flip", jev)
 
 func _rumble(weak: float, strong: float, duration: float) -> void:
+	if not GameState.rumble_enabled:
+		return
 	for pad_id in Input.get_connected_joypads():
 		Input.start_joy_vibration(pad_id, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
 
@@ -308,6 +322,10 @@ func _build_kick_and_pat_ui() -> void:
 	hud.add_child(_pat_panel)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused and controls_sub_panel.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("action_juke")):
+		_show_pause_controls(false)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("action_pause") and phase != Phase.MATCH_OVER:
 		_toggle_pause()
 	elif phase == Phase.FG_KICK and not _fg_flying and (event.is_action_pressed("action_pass") or event.is_action_pressed("action_juke") or event.is_action_pressed("action_signature")):
@@ -391,11 +409,43 @@ func _toggle_pause() -> void:
 	get_tree().paused = paused
 	pause_panel.visible = paused
 	if paused:
+		_show_pause_controls(false)
+		_refresh_rumble_button()
 		resume_button.grab_focus()
 	elif phase == Phase.PRE_SNAP and play_buttons_box.get_child_count() > 0:
 		var btn := play_buttons_box.get_child(0) as Button
 		if btn != null:
 			btn.grab_focus()
+
+func _wire_pause_focus_neighbors() -> void:
+	var btns: Array[Button] = [resume_button, restart_button, controls_button, rumble_button, quit_run_button]
+	for i in range(btns.size()):
+		var prev_btn: Button = btns[(i - 1 + btns.size()) % btns.size()]
+		var next_btn: Button = btns[(i + 1) % btns.size()]
+		btns[i].focus_neighbor_top = btns[i].get_path_to(prev_btn)
+		btns[i].focus_neighbor_bottom = btns[i].get_path_to(next_btn)
+
+func _show_pause_controls(show_controls: bool) -> void:
+	pause_main_vbox.visible = not show_controls
+	controls_sub_panel.visible = show_controls
+	if show_controls:
+		controls_back_button.grab_focus()
+	else:
+		resume_button.grab_focus()
+
+func _refresh_rumble_button() -> void:
+	rumble_button.text = "RUMBLE: %s" % ("ON" if GameState.rumble_enabled else "OFF")
+
+func _toggle_rumble() -> void:
+	GameState.rumble_enabled = not GameState.rumble_enabled
+	GameState.save_meta()
+	_refresh_rumble_button()
+	AudioManager.play_ui_confirm()
+
+func _restart_match() -> void:
+	get_tree().paused = false
+	AudioManager.play_ui_confirm()
+	GameState.request_screen("match")
 
 func _make_mat(col: Color, unshaded: bool = false, emission_energy: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
