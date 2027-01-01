@@ -59,6 +59,12 @@ enum OffensePlayId {
 	TE_SEAM = 5,
 	FLEA_FLICKER = 6,
 	FOUR_VERTS = 7,
+	HB_PASS = 8,
+	STATUE_OF_LIBERTY = 9,
+	SCREEN_PASS = 10,
+	QUICK_SLANT = 11,
+	DOUBLE_REVERSE = 12,
+	SHOVEL_OPTION = 13,
 }
 
 enum DefensePlayId {
@@ -68,6 +74,10 @@ enum DefensePlayId {
 	SPY_CONTAIN = 3,
 	GOAL_LINE_STUFF = 4,
 	PREVENT_DEEP = 5,
+	ALL_OUT_ZERO = 6,
+	ZONE_BLITZ = 7,
+	GOAL_LINE_STAND = 8,
+	ROBBER_TRAP = 9,
 }
 
 const ARCHETYPES: Array[Dictionary] = [
@@ -367,6 +377,84 @@ const OFFENSE_PLAYS: Array[Dictionary] = [
 			4: [Vector2(-2.0, 12.0), Vector2(-2.0, 36.0)],
 		},
 	},
+	{
+		"id": OffensePlayId.HB_PASS,
+		"name": "HB PASS",
+		"tag": "TRICK",
+		"desc": "RB SWING + DEEP BOMB",
+		"color": Color8(244, 63, 94),
+		"routes": {
+			1: [Vector2(0.0, 14.0), Vector2(12.0, 38.0)],
+			2: [Vector2(0.0, 14.0), Vector2(-10.0, 36.0)],
+			3: [Vector2(3.0, 10.0), Vector2(3.0, 30.0)],
+			4: [Vector2(10.0, -3.0), Vector2(14.0, 12.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.STATUE_OF_LIBERTY,
+		"name": "STATUE LIBERTY",
+		"tag": "TRICK",
+		"desc": "FAKE PASS + RB COUNTER",
+		"color": Color8(236, 72, 153),
+		"routes": {
+			1: [Vector2(6.0, 10.0), Vector2(14.0, 26.0)],
+			2: [Vector2(4.0, 12.0), Vector2(10.0, 28.0)],
+			3: [Vector2(-6.0, 8.0), Vector2(-12.0, 20.0)],
+			4: [Vector2(-6.0, -4.0), Vector2(-14.0, 18.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.SCREEN_PASS,
+		"name": "SCREEN PASS",
+		"tag": "QUICK",
+		"desc": "RB SLIP + WR BLOCKS",
+		"color": Color8(74, 222, 128),
+		"routes": {
+			1: [Vector2(2.0, 8.0), Vector2(4.0, 16.0)],
+			2: [Vector2(-4.0, 6.0), Vector2(-8.0, 14.0)],
+			3: [Vector2(0.0, 12.0), Vector2(8.0, 24.0)],
+			4: [Vector2(-8.0, -2.0), Vector2(-12.0, 16.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.QUICK_SLANT,
+		"name": "QUICK SLANT",
+		"tag": "QUICK",
+		"desc": "DOUBLE SLANT + FLARE",
+		"color": Color8(56, 189, 248),
+		"routes": {
+			1: [Vector2(0.0, 3.0), Vector2(12.0, 15.0)],
+			2: [Vector2(0.0, 3.0), Vector2(-12.0, 15.0)],
+			3: [Vector2(-2.0, 6.0), Vector2(10.0, 12.0)],
+			4: [Vector2(8.0, 1.0), Vector2(14.0, 10.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.DOUBLE_REVERSE,
+		"name": "DBL REVERSE",
+		"tag": "TRICK",
+		"desc": "WR REVERSE + POST",
+		"color": Color8(245, 158, 11),
+		"routes": {
+			1: [Vector2(0.0, 12.0), Vector2(-10.0, 34.0)],
+			2: [Vector2(-12.0, -4.0), Vector2(-16.0, 24.0)],
+			3: [Vector2(-4.0, 6.0), Vector2(-10.0, 18.0)],
+			4: [Vector2(8.0, -2.0), Vector2(12.0, 14.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.SHOVEL_OPTION,
+		"name": "SHOVEL OPTION",
+		"tag": "TRICK",
+		"desc": "UNDERHAND POP + WHEEL",
+		"color": Color8(168, 85, 247),
+		"routes": {
+			1: [Vector2(2.0, 16.0), Vector2(6.0, 36.0)],
+			2: [Vector2(-2.0, 16.0), Vector2(-6.0, 36.0)],
+			3: [Vector2(-5.0, 2.0), Vector2(4.0, 16.0)],
+			4: [Vector2(10.0, 2.0), Vector2(14.0, 28.0)],
+		},
+	},
 ]
 
 const DEFENSE_PLAYS: Array[Dictionary] = [
@@ -417,6 +505,38 @@ const DEFENSE_PLAYS: Array[Dictionary] = [
 		"desc": "3 DEEP SHELL COVERAGE",
 		"color": Color8(74, 222, 128),
 		"diagram": "cover_2",
+	},
+	{
+		"id": DefensePlayId.ALL_OUT_ZERO,
+		"name": "ALL-OUT ZERO",
+		"tag": "ZERO",
+		"desc": "5-MAN BLITZ / NO SAFETY",
+		"color": Color8(239, 68, 68),
+		"diagram": "all_out_zero",
+	},
+	{
+		"id": DefensePlayId.ZONE_BLITZ,
+		"name": "ZONE BLITZ",
+		"tag": "EXOTIC",
+		"desc": "LB BLITZ + DL DROP ZONE",
+		"color": Color8(34, 211, 238),
+		"diagram": "zone_blitz",
+	},
+	{
+		"id": DefensePlayId.GOAL_LINE_STAND,
+		"name": "GOAL LINE STAND",
+		"tag": "STUFF",
+		"desc": "HEAVY BOX + PRESS MAN",
+		"color": Color8(245, 158, 11),
+		"diagram": "goal_line",
+	},
+	{
+		"id": DefensePlayId.ROBBER_TRAP,
+		"name": "ROBBER TRAP",
+		"tag": "EXOTIC",
+		"desc": "UNDERNEATH SPY + DEEP 2",
+		"color": Color8(236, 72, 153),
+		"diagram": "robber",
 	},
 ]
 
