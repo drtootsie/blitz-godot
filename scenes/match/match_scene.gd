@@ -217,7 +217,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_flip_input()
 	_arch_spec = BlitzData.get_archetype(GameState.selected_archetype)
-	_opp_spec = GameState.get_current_opponent()
+	_opp_spec = GameState.get_current_opponent().duplicate()
+	if not GameState.is_two_player:
+		var diff_spec: Dictionary = GameState.get_difficulty_spec()
+		_opp_spec["defense_speed"] = float(_opp_spec.get("defense_speed", 250.0)) * float(diff_spec.get("def_speed_mult", 1.0))
+		_opp_spec["rush_mult"] = float(_opp_spec.get("rush_mult", 1.0)) * float(diff_spec.get("rush_mult", 1.0))
 	_build_3d_stadium()
 	_build_ball_and_badges()
 	_build_kick_and_pat_ui()
@@ -245,6 +249,8 @@ func _ensure_flip_input() -> void:
 		InputMap.action_add_event("action_flip", jev)
 
 func _rumble(weak: float, strong: float, duration: float) -> void:
+	if not GameState.rumble_enabled:
+		return
 	for pad_id in Input.get_connected_joypads():
 		Input.start_joy_vibration(pad_id, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
 

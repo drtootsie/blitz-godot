@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_title_options_controls_and_difficulty",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -280,4 +281,32 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_title_options_controls_and_difficulty() -> bool:
+	assert_eq(BlitzData.DIFFICULTIES.size(), 3, "3 difficulties defined")
+	var gs := root.get_node_or_null("GameState")
+	gs.set_difficulty(BlitzData.DifficultyId.BLITZ)
+	assert_eq(gs.difficulty, BlitzData.DifficultyId.BLITZ, "difficulty sets to BLITZ")
+	assert_eq(String(gs.get_difficulty_spec()["name"]), "BLITZ", "difficulty spec returns BLITZ")
+	gs.set_rumble_enabled(false)
+	assert_eq(gs.rumble_enabled, false, "rumble can be disabled")
+	gs.set_rumble_enabled(true)
+	gs.set_difficulty(BlitzData.DifficultyId.PRO)
+
+	var packed := load("res://scenes/ui/title_screen.tscn") as PackedScene
+	var title_node := packed.instantiate()
+	root.add_child(title_node)
+	assert_eq(title_node._options_panel.visible, false, "options modal starts hidden")
+	title_node._open_options()
+	assert_eq(title_node._options_panel.visible, true, "options modal opens")
+	title_node._cycle_difficulty(1)
+	assert_eq(gs.difficulty, BlitzData.DifficultyId.BLITZ, "cycling difficulty advances to BLITZ")
+	title_node._toggle_rumble()
+	assert_eq(gs.rumble_enabled, false, "toggling rumble updates GameState")
+	title_node._close_options()
+	assert_eq(title_node._options_panel.visible, false, "options modal closes")
+	gs.set_difficulty(BlitzData.DifficultyId.PRO)
+	gs.set_rumble_enabled(true)
+	title_node.queue_free()
 	return true
