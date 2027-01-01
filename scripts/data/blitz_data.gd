@@ -50,6 +50,22 @@ enum SecretTeamId {
 	SOLAR_FLARES = 3,
 }
 
+enum TrophyId {
+	FIRST_WIN = 0,
+	LONG_BOMB = 1,
+	SACK_MASTER = 2,
+	STREAK_KING = 3,
+	HIGH_ROLLER = 4,
+	CHAMPION = 5,
+}
+
+enum WeatherPreset {
+	CLEAR = 0,
+	NIGHT = 1,
+	RAIN = 2,
+	SNOW = 3,
+}
+
 enum OffensePlayId {
 	DA_BOMB = 0,
 	HAIL_MARY = 1,
@@ -59,6 +75,12 @@ enum OffensePlayId {
 	TE_SEAM = 5,
 	FLEA_FLICKER = 6,
 	FOUR_VERTS = 7,
+	HB_PASS = 8,
+	STATUE_OF_LIBERTY = 9,
+	SCREEN_PASS = 10,
+	QUICK_SLANT = 11,
+	DOUBLE_REVERSE = 12,
+	SHOVEL_OPTION = 13,
 }
 
 enum DefensePlayId {
@@ -68,6 +90,10 @@ enum DefensePlayId {
 	SPY_CONTAIN = 3,
 	GOAL_LINE_STUFF = 4,
 	PREVENT_DEEP = 5,
+	ALL_OUT_ZERO = 6,
+	ZONE_BLITZ = 7,
+	GOAL_LINE_STAND = 8,
+	ROBBER_TRAP = 9,
 }
 
 const ARCHETYPES: Array[Dictionary] = [
@@ -176,15 +202,62 @@ const ARCHETYPES: Array[Dictionary] = [
 ]
 
 const TEAMS: Array[Dictionary] = [
-	{"id": 0, "name": "METRO VIPERS", "tendency": "BLITZ HEAVY", "tip": "FAST PASS RUSH - QUICK SLANTS", "is_boss": false, "defense_speed": 236.0, "tackle_radius": 25.0, "rush_mult": 1.15, "color": Color8(168, 85, 247)},
-	{"id": 1, "name": "BAYOU GATORS", "tendency": "BALL HAWK", "tip": "HEAVY TACKLES - USE TURBO", "is_boss": false, "defense_speed": 244.0, "tackle_radius": 28.0, "rush_mult": 1.02, "color": Color8(34, 197, 94)},
-	{"id": 2, "name": "NEON SHARKS", "tendency": "LOCKDOWN ZONE", "tip": "TIGHT WR COVERAGE - SCRAMBLE", "is_boss": false, "defense_speed": 250.0, "tackle_radius": 25.5, "rush_mult": 0.98, "color": Color8(6, 182, 212)},
-	{"id": 3, "name": "CANYON BULLS", "tendency": "BLITZ HEAVY", "tip": "AGGRESSIVE LB - PASS TO WR2", "is_boss": false, "defense_speed": 258.0, "tackle_radius": 27.0, "rush_mult": 1.22, "color": Color8(249, 115, 22)},
-	{"id": 4, "name": "FROST WOLVES", "tendency": "LOCKDOWN ZONE", "tip": "FAST CBS - BULLET PASSES", "is_boss": false, "defense_speed": 266.0, "tackle_radius": 26.5, "rush_mult": 1.06, "color": Color8(147, 197, 253)},
-	{"id": 5, "name": "STEEL HAWKS", "tendency": "BALL HAWK", "tip": "ELITE PURSUIT - JUKE INSIDE", "is_boss": false, "defense_speed": 272.0, "tackle_radius": 28.5, "rush_mult": 1.12, "color": Color8(148, 163, 184)},
-	{"id": 6, "name": "GRIDIRON TITANS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: CRUSHING RUSH + PURSUIT", "is_boss": true, "defense_speed": 286.0, "tackle_radius": 30.0, "rush_mult": 1.24, "color": Color8(239, 68, 68)},
-	{"id": 7, "name": "MONSTAR FIVE", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: HYPER SPEED + LOCKDOWN", "is_boss": true, "defense_speed": 294.0, "tackle_radius": 29.0, "rush_mult": 1.18, "color": Color8(245, 158, 11)},
-	{"id": 8, "name": "IRON STRIKERS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: IRON WALL + HEAVY HITS", "is_boss": true, "defense_speed": 288.0, "tackle_radius": 31.0, "rush_mult": 1.26, "color": Color8(244, 63, 94)},
+	{"id": 0, "name": "METRO VIPERS", "tendency": "BLITZ HEAVY", "tip": "FAST PASS RUSH - QUICK SLANTS", "is_boss": false, "defense_speed": 236.0, "tackle_radius": 25.0, "rush_mult": 1.15, "weather": WeatherPreset.NIGHT, "color": Color8(168, 85, 247)},
+	{"id": 1, "name": "BAYOU GATORS", "tendency": "BALL HAWK", "tip": "HEAVY TACKLES - USE TURBO", "is_boss": false, "defense_speed": 244.0, "tackle_radius": 28.0, "rush_mult": 1.02, "weather": WeatherPreset.RAIN, "color": Color8(34, 197, 94)},
+	{"id": 2, "name": "NEON SHARKS", "tendency": "LOCKDOWN ZONE", "tip": "TIGHT WR COVERAGE - SCRAMBLE", "is_boss": false, "defense_speed": 250.0, "tackle_radius": 25.5, "rush_mult": 0.98, "weather": WeatherPreset.RAIN, "color": Color8(6, 182, 212)},
+	{"id": 3, "name": "CANYON BULLS", "tendency": "BLITZ HEAVY", "tip": "AGGRESSIVE LB - PASS TO WR2", "is_boss": false, "defense_speed": 258.0, "tackle_radius": 27.0, "rush_mult": 1.22, "weather": WeatherPreset.CLEAR, "color": Color8(249, 115, 22)},
+	{"id": 4, "name": "FROST WOLVES", "tendency": "LOCKDOWN ZONE", "tip": "FAST CBS - BULLET PASSES", "is_boss": false, "defense_speed": 266.0, "tackle_radius": 26.5, "rush_mult": 1.06, "weather": WeatherPreset.SNOW, "color": Color8(147, 197, 253)},
+	{"id": 5, "name": "STEEL HAWKS", "tendency": "BALL HAWK", "tip": "ELITE PURSUIT - JUKE INSIDE", "is_boss": false, "defense_speed": 272.0, "tackle_radius": 28.5, "rush_mult": 1.12, "weather": WeatherPreset.CLEAR, "color": Color8(148, 163, 184)},
+	{"id": 6, "name": "GRIDIRON TITANS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: CRUSHING RUSH + PURSUIT", "is_boss": true, "defense_speed": 286.0, "tackle_radius": 30.0, "rush_mult": 1.24, "weather": WeatherPreset.NIGHT, "color": Color8(239, 68, 68)},
+	{"id": 7, "name": "MONSTAR FIVE", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: HYPER SPEED + LOCKDOWN", "is_boss": true, "defense_speed": 294.0, "tackle_radius": 29.0, "rush_mult": 1.18, "weather": WeatherPreset.NIGHT, "color": Color8(245, 158, 11)},
+	{"id": 8, "name": "IRON STRIKERS", "tendency": "BOSS JUGGERNAUT", "tip": "BOSS: IRON WALL + HEAVY HITS", "is_boss": true, "defense_speed": 288.0, "tackle_radius": 31.0, "rush_mult": 1.26, "weather": WeatherPreset.SNOW, "color": Color8(244, 63, 94)},
+]
+
+const WEATHER_PRESETS: Array[Dictionary] = [
+	{
+		"id": WeatherPreset.CLEAR,
+		"name": "CLEAR",
+		"wind_x": 0.0,
+		"ambient_color": Color(0.75, 0.84, 0.96),
+		"ambient_energy": 0.95,
+		"light_energy": 1.55,
+		"fog_enabled": false,
+		"fog_color": Color(0.65, 0.78, 0.95),
+		"fog_density": 0.0,
+	},
+	{
+		"id": WeatherPreset.NIGHT,
+		"name": "NIGHT",
+		"wind_x": 0.5,
+		"ambient_color": Color(0.28, 0.34, 0.54),
+		"ambient_energy": 0.65,
+		"light_energy": 1.15,
+		"fog_enabled": true,
+		"fog_color": Color(0.08, 0.12, 0.22),
+		"fog_density": 0.004,
+	},
+	{
+		"id": WeatherPreset.RAIN,
+		"name": "RAIN",
+		"wind_x": 2.4,
+		"ambient_color": Color(0.42, 0.52, 0.64),
+		"ambient_energy": 0.75,
+		"light_energy": 1.05,
+		"fog_enabled": true,
+		"fog_color": Color(0.24, 0.32, 0.44),
+		"fog_density": 0.008,
+	},
+	{
+		"id": WeatherPreset.SNOW,
+		"name": "SNOW",
+		"wind_x": -2.0,
+		"ambient_color": Color(0.78, 0.86, 0.98),
+		"ambient_energy": 0.90,
+		"light_energy": 1.25,
+		"fog_enabled": true,
+		"fog_color": Color(0.68, 0.76, 0.88),
+		"fog_density": 0.009,
+	},
 ]
 
 const RELICS: Array[Dictionary] = [
@@ -320,6 +393,84 @@ const OFFENSE_PLAYS: Array[Dictionary] = [
 			4: [Vector2(-2.0, 12.0), Vector2(-2.0, 36.0)],
 		},
 	},
+	{
+		"id": OffensePlayId.HB_PASS,
+		"name": "HB PASS",
+		"tag": "TRICK",
+		"desc": "RB SWING + DEEP BOMB",
+		"color": Color8(244, 63, 94),
+		"routes": {
+			1: [Vector2(0.0, 14.0), Vector2(12.0, 38.0)],
+			2: [Vector2(0.0, 14.0), Vector2(-10.0, 36.0)],
+			3: [Vector2(3.0, 10.0), Vector2(3.0, 30.0)],
+			4: [Vector2(10.0, -3.0), Vector2(14.0, 12.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.STATUE_OF_LIBERTY,
+		"name": "STATUE LIBERTY",
+		"tag": "TRICK",
+		"desc": "FAKE PASS + RB COUNTER",
+		"color": Color8(236, 72, 153),
+		"routes": {
+			1: [Vector2(6.0, 10.0), Vector2(14.0, 26.0)],
+			2: [Vector2(4.0, 12.0), Vector2(10.0, 28.0)],
+			3: [Vector2(-6.0, 8.0), Vector2(-12.0, 20.0)],
+			4: [Vector2(-6.0, -4.0), Vector2(-14.0, 18.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.SCREEN_PASS,
+		"name": "SCREEN PASS",
+		"tag": "QUICK",
+		"desc": "RB SLIP + WR BLOCKS",
+		"color": Color8(74, 222, 128),
+		"routes": {
+			1: [Vector2(2.0, 8.0), Vector2(4.0, 16.0)],
+			2: [Vector2(-4.0, 6.0), Vector2(-8.0, 14.0)],
+			3: [Vector2(0.0, 12.0), Vector2(8.0, 24.0)],
+			4: [Vector2(-8.0, -2.0), Vector2(-12.0, 16.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.QUICK_SLANT,
+		"name": "QUICK SLANT",
+		"tag": "QUICK",
+		"desc": "DOUBLE SLANT + FLARE",
+		"color": Color8(56, 189, 248),
+		"routes": {
+			1: [Vector2(0.0, 3.0), Vector2(12.0, 15.0)],
+			2: [Vector2(0.0, 3.0), Vector2(-12.0, 15.0)],
+			3: [Vector2(-2.0, 6.0), Vector2(10.0, 12.0)],
+			4: [Vector2(8.0, 1.0), Vector2(14.0, 10.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.DOUBLE_REVERSE,
+		"name": "DBL REVERSE",
+		"tag": "TRICK",
+		"desc": "WR REVERSE + POST",
+		"color": Color8(245, 158, 11),
+		"routes": {
+			1: [Vector2(0.0, 12.0), Vector2(-10.0, 34.0)],
+			2: [Vector2(-12.0, -4.0), Vector2(-16.0, 24.0)],
+			3: [Vector2(-4.0, 6.0), Vector2(-10.0, 18.0)],
+			4: [Vector2(8.0, -2.0), Vector2(12.0, 14.0)],
+		},
+	},
+	{
+		"id": OffensePlayId.SHOVEL_OPTION,
+		"name": "SHOVEL OPTION",
+		"tag": "TRICK",
+		"desc": "UNDERHAND POP + WHEEL",
+		"color": Color8(168, 85, 247),
+		"routes": {
+			1: [Vector2(2.0, 16.0), Vector2(6.0, 36.0)],
+			2: [Vector2(-2.0, 16.0), Vector2(-6.0, 36.0)],
+			3: [Vector2(-5.0, 2.0), Vector2(4.0, 16.0)],
+			4: [Vector2(10.0, 2.0), Vector2(14.0, 28.0)],
+		},
+	},
 ]
 
 const DEFENSE_PLAYS: Array[Dictionary] = [
@@ -371,6 +522,38 @@ const DEFENSE_PLAYS: Array[Dictionary] = [
 		"color": Color8(74, 222, 128),
 		"diagram": "cover_2",
 	},
+	{
+		"id": DefensePlayId.ALL_OUT_ZERO,
+		"name": "ALL-OUT ZERO",
+		"tag": "ZERO",
+		"desc": "5-MAN BLITZ / NO SAFETY",
+		"color": Color8(239, 68, 68),
+		"diagram": "all_out_zero",
+	},
+	{
+		"id": DefensePlayId.ZONE_BLITZ,
+		"name": "ZONE BLITZ",
+		"tag": "EXOTIC",
+		"desc": "LB BLITZ + DL DROP ZONE",
+		"color": Color8(34, 211, 238),
+		"diagram": "zone_blitz",
+	},
+	{
+		"id": DefensePlayId.GOAL_LINE_STAND,
+		"name": "GOAL LINE STAND",
+		"tag": "STUFF",
+		"desc": "HEAVY BOX + PRESS MAN",
+		"color": Color8(245, 158, 11),
+		"diagram": "goal_line",
+	},
+	{
+		"id": DefensePlayId.ROBBER_TRAP,
+		"name": "ROBBER TRAP",
+		"tag": "EXOTIC",
+		"desc": "UNDERNEATH SPY + DEEP 2",
+		"color": Color8(236, 72, 153),
+		"diagram": "robber",
+	},
 ]
 
 static func get_archetype(id: int) -> Dictionary:
@@ -414,3 +597,22 @@ static func get_secret_team(id: int) -> Dictionary:
 	if id < 0 or id >= SECRET_TEAMS.size():
 		return SECRET_TEAMS[0]
 	return SECRET_TEAMS[id]
+
+const TROPHIES: Array[Dictionary] = [
+	{"id": TrophyId.FIRST_WIN, "name": "FIRST VICTORY", "desc": "WIN YOUR FIRST MATCH", "color": Color8(74, 222, 128)},
+	{"id": TrophyId.LONG_BOMB, "name": "LONG BOMB", "desc": "SCORE A 60+ YARD TOUCHDOWN", "color": Color8(56, 189, 248)},
+	{"id": TrophyId.SACK_MASTER, "name": "SACK MASTER", "desc": "RECORD 3+ SACKS IN ONE MATCH", "color": Color8(239, 68, 68)},
+	{"id": TrophyId.STREAK_KING, "name": "STREAK KING", "desc": "REACH A 3-GAME WIN STREAK", "color": Color8(249, 115, 22)},
+	{"id": TrophyId.HIGH_ROLLER, "name": "HIGH ROLLER", "desc": "SCORE 28+ POINTS IN ONE MATCH", "color": Color8(168, 85, 247)},
+	{"id": TrophyId.CHAMPION, "name": "BLITZ CHAMPION", "desc": "WIN A FULL 4-ROUND TOURNAMENT", "color": Color8(250, 204, 21)},
+]
+
+static func get_trophy(id: int) -> Dictionary:
+	if id < 0 or id >= TROPHIES.size():
+		return TROPHIES[0]
+	return TROPHIES[id]
+
+static func get_weather_preset(id: int) -> Dictionary:
+	if id < 0 or id >= WEATHER_PRESETS.size():
+		return WEATHER_PRESETS[0]
+	return WEATHER_PRESETS[id]
