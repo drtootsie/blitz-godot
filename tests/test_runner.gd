@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_two_minute_drill_and_overtime",
 		"test_blitz_meter_and_super_moves",
 		"test_kickoff_and_punt_return",
 		"test_callout_colors_and_td_pop",
@@ -288,6 +289,53 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_two_minute_drill_and_overtime() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Urgency banner starts hidden in Q1
+	assert_eq(match_node._urgency_banner != null, true, "urgency banner UI created")
+	assert_eq(match_node._urgency_banner.visible, false, "urgency banner hidden in Q1")
+
+	# 2-minute warning triggers in Q4 at threshold and stops clock
+	match_node.quarter = 4
+	match_node.quarter_clock = 15.1
+	match_node._snap_ball()
+	match_node._step_live_play(0.2)
+	assert_eq(match_node._two_min_warned_q4, true, "Q4 2-minute warning triggered")
+	assert_eq(match_node.clock_stopped, true, "2-minute warning stops clock")
+	assert_eq(match_node.callout_label.text, "2-MINUTE WARNING!", "2-minute warning callout shown")
+	match_node._update_hud()
+	assert_eq(match_node._urgency_banner.visible, true, "urgency banner visible during 2-minute drill")
+
+	# Out-of-bounds stops clock
+	match_node._setup_play()
+	match_node._snap_ball()
+	assert_eq(match_node.clock_stopped, false, "snap restarts clock")
+	match_node._handle_out_of_bounds(Vector3(26.5, 0.0, -35.0))
+	assert_eq(match_node.clock_stopped, true, "out of bounds stops clock")
+
+	# Sudden-death overtime if tied when Q4 expires, and FG wins immediately in OT
+	match_node.quarter = 4
+	match_node.player_score = 14
+	match_node.cpu_score = 14
+	match_node._advance_quarter()
+	assert_eq(match_node.quarter, 5, "tied Q4 enters Sudden Death OT")
+	assert_eq(match_node.callout_label.text, "OVERTIME! NEXT SCORE WINS!", "OT callout shown")
+	match_node.is_player_offense = true
+	match_node.phase = match_node.Phase.PRE_SNAP
+	match_node.down = 4
+	match_node.los_yard = 65.0
+	match_node._attempt_field_goal()
+	match_node._fg_cursor = 0.50
+	match_node._lock_fg_kick()
+	match_node._step_fg_kick(1.2)
+	assert_eq(match_node.phase, match_node.Phase.MATCH_OVER, "sudden-death OT FG ends match immediately")
+	assert_eq(match_node.player_score, 17, "OT FG awards +3 to win")
 	match_node.queue_free()
 	return true
 
