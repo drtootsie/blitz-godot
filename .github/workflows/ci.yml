@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  headless-tests:
+  headless-tests-and-release-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +18,7 @@ jobs:
           mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot4
           chmod +x /usr/local/bin/godot4
           rm godot.zip
-      - name: Run headless tests
-        run: |
-          godot4 --headless --path . --import --quit
-          godot4 --headless --path . --script res://tests/test_runner.gd
+      - name: Import project resources
+        run: godot4 --headless --path . --import --quit
+      - name: Run release verification, headless tests, and scene smoke check
+        run: bash scripts/verify_release.sh
