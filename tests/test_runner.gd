@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_dynamic_crowd_and_jumbotron_ticker",
 		"test_weather_stadium_presets",
 		"test_smart_defense_ai_and_audibles",
 		"test_expanded_playbook_and_diagrams",
@@ -292,6 +293,40 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_dynamic_crowd_and_jumbotron_ticker() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Endzone team banners
+	assert_eq(match_node._endzone_banners.size(), 2, "2 endzone team banners created")
+	assert_eq(match_node._endzone_banners[0].text, String(match_node._arch_spec["name"]), "south banner shows player team")
+	assert_eq(match_node._endzone_banners[1].text, String(match_node._opp_spec["name"]), "north banner shows opponent team")
+
+	# Dynamic crowd jump intensity
+	match_node._crowd_excitement = 0.0
+	var base_amp: float = match_node._get_crowd_jump_amplitude()
+	match_node._boost_crowd(1.0)
+	assert_eq(match_node._crowd_excitement, 1.0, "_boost_crowd sets max excitement")
+	assert_eq(match_node._get_crowd_jump_amplitude() > base_amp + 0.5, true, "crowd jump amplitude scales with excitement")
+	match_node._sync_visuals(0.016)
+
+	# Live rotating Jumbotron stat ticker
+	match_node.match_pass_yds = 120
+	match_node.match_sacks = 3
+	match_node.match_tds = 2
+	match_node._jumbotron_ticker_idx = 0
+	match_node._update_hud()
+	assert_eq("PASS YDS: 120" in match_node._jumbotron_label.text and "TDS: 2" in match_node._jumbotron_label.text, true, "jumbotron ticker idx 0 shows pass yds & TDs")
+	match_node._jumbotron_ticker_idx = 1
+	match_node._update_hud()
+	assert_eq("PRESSURE: 3 SACKS" in match_node._jumbotron_label.text, true, "jumbotron ticker idx 1 shows sacks")
+	match_node._jumbotron_ticker_idx = 2
+	match_node._update_hud()
+	assert_eq("TD TRACKER: 2 TDS" in match_node._jumbotron_label.text, true, "jumbotron ticker idx 2 shows TD tracker")
 	match_node.queue_free()
 	return true
 
