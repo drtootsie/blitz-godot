@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_adaptive_crowd_ambience",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -280,4 +281,23 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_turnover_stinger")
 
 	match_node.queue_free()
+	return true
+
+func test_adaptive_crowd_ambience() -> bool:
+	var am := root.get_node_or_null("AudioManager")
+	assert_eq(am != null, true, "AudioManager autoload present for ambience")
+	am.call("set_crowd_ambience_active", false)
+	am.call("set_crowd_ambience_active", true)
+	am.call("set_crowd_situation", 1, 35.0, 0.0)
+	var base_target: float = float(am.call("get_crowd_ambience_target"))
+	am.call("set_crowd_situation", 4, 85.0, 0.5)
+	var redzone_target: float = float(am.call("get_crowd_ambience_target"))
+	assert_eq(redzone_target > base_target + 0.4, true, "4th down red-zone swells crowd target")
+	am.call("trigger_crowd_swell", 0.35)
+	var pre_intensity: float = float(am.call("get_crowd_ambience_intensity"))
+	for _i in range(10):
+		am.call("_process", 0.05)
+	var post_intensity: float = float(am.call("get_crowd_ambience_intensity"))
+	assert_eq(post_intensity > pre_intensity, true, "crowd ambience intensity ramps smoothly toward swell target")
+	am.call("set_crowd_ambience_active", false)
 	return true

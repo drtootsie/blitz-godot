@@ -6,6 +6,15 @@ const POOL_SIZE := 4
 var _players: Array[AudioStreamPlayer] = []
 var _playbacks: Array[AudioStreamGeneratorPlayback] = []
 var _next_voice: int = 0
+var _ambience_player: AudioStreamPlayer = null
+var _ambience_pb: AudioStreamGeneratorPlayback = null
+var _ambience_active: bool = false
+var _ambience_intensity: float = 0.18
+var _ambience_target: float = 0.18
+var _ambience_swell: float = 0.0
+var _ambience_lp_l: float = 0.0
+var _ambience_lp_r: float = 0.0
+var _ambience_lfo_phase: float = 0.0
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -24,9 +33,19 @@ func _ready() -> void:
 		var pb := player.get_stream_playback() as AudioStreamGeneratorPlayback
 		_players.append(player)
 		_playbacks.append(pb)
+	_ambience_player = AudioStreamPlayer.new()
+	var amb_gen := AudioStreamGenerator.new()
+	amb_gen.mix_rate = SAMPLE_RATE
+	amb_gen.buffer_length = 0.25
+	_ambience_player.stream = amb_gen
+	_ambience_player.volume_db = -14.0
+	_ambience_player.bus = &"Ambience"
+	add_child(_ambience_player)
+	_ambience_player.play()
+	_ambience_pb = _ambience_player.get_stream_playback() as AudioStreamGeneratorPlayback
 
 func _ensure_audio_buses() -> void:
-	for bus_name in [&"SFX", &"UI"]:
+	for bus_name in [&"SFX", &"UI", &"Ambience"]:
 		if AudioServer.get_bus_index(bus_name) == -1:
 			var idx := AudioServer.bus_count
 			AudioServer.add_bus(idx)
@@ -158,3 +177,54 @@ func play_touchdown() -> void:
 		{"f0": 440.0, "f1": 880.0, "duration": 0.28, "amp": 0.34, "noise": 0.05},
 		{"f0": 160.0, "f1": 240.0, "duration": 0.42, "amp": 0.30, "noise": 0.92},
 	], &"SFX")
+
+func _process(delta: float) -> void:
+	_ambience_swell = maxf(0.0, _ambience_swell - delta * 0.35)
+	var effective_target: float = clampf(_ambience_target + _ambience_swell, 0.0, 1.0)
+	_ambience_intensity = lerpf(_ambience_intensity, effective_target, minf(1.0, delta * 3.5))
+	if _ambience_active and _ambience_pb != null:
+		_fill_ambience_buffer()
+
+func set_crowd_ambience_active(active: bool) -> void:
+	_ambience_active = active
+	if not active:
+		_ambience_swell = 0.0
+
+func set_crowd_situation(down: int, los_yard: float, excitement: float = 0.0) -> void:
+	var target: float = 0.18
+	if down == 3:
+		target += 0.20
+	elif down >= 4:
+		target += 0.36
+	if los_yard >= 80.0:
+		target += 0.26
+	target += clampf(excitement, 0.0, 1.0) * 0.25
+	_ambience_target = clampf(target, 0.15, 1.0)
+
+func trigger_crowd_swell(amount: float = 0.45) -> void:
+	_ambience_swell = clampf(_ambience_swell + amount, 0.0, 0.85)
+
+func get_crowd_ambience_intensity() -> float:
+	return _ambience_intensity
+
+func get_crowd_ambience_target() -> float:
+	return clampf(_ambience_target + _ambience_swell, 0.0, 1.0)
+
+func _fill_ambience_buffer() -> void:
+	if _ambience_pb == null:
+		return
+	var frames: int = mini(_ambience_pb.get_frames_available(), 1024)
+	if frames <= 0:
+		return
+	var lp_alpha: float = lerpf(0.035, 0.14, _ambience_intensity)
+	var base_amp: float = lerpf(0.05, 0.28, _ambience_intensity)
+	for _i in range(frames):
+		_ambience_lfo_phase += TAU * 0.35 / SAMPLE_RATE
+		if _ambience_lfo_phase > TAU:
+			_ambience_lfo_phase -= TAU
+		var lfo: float = 0.88 + 0.12 * sin(_ambience_lfo_phase)
+		_ambience_lp_l = lerpf(_ambience_lp_l, randf_range(-1.0, 1.0), lp_alpha)
+		_ambience_lp_r = lerpf(_ambience_lp_r, randf_range(-1.0, 1.0), lp_alpha)
+		var l_val: float = clampf(_ambience_lp_l * base_amp * lfo, -1.0, 1.0)
+		var r_val: float = clampf(_ambience_lp_r * base_amp * lfo, -1.0, 1.0)
+		_ambience_pb.push_frame(Vector2(l_val, r_val))

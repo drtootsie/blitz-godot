@@ -378,6 +378,7 @@ func _step_fg_kick(delta: float) -> void:
 			var pts := 1 if _fg_is_pat else 3
 			player_score += pts
 			AudioManager.play_touchdown()
+			AudioManager.trigger_crowd_swell(0.70)
 			AudioManager.play_crowd_roar()
 			_flash_jumbotron(Color8(250, 204, 21))
 			_rumble(0.6, 0.9, 0.28)
@@ -888,6 +889,8 @@ func _setup_play() -> void:
 	_sync_visuals(0.0)
 	_update_route_preview(selected_off_play if is_player_offense else selected_def_play)
 	_update_hud()
+	AudioManager.set_crowd_ambience_active(true)
+	AudioManager.set_crowd_situation(down, los_yard, _crowd_excitement)
 
 func _update_route_preview(play_id: int) -> void:
 	if _route_preview_mesh == null or _route_preview_imm == null:
@@ -1255,6 +1258,7 @@ func _step_live_play(delta: float) -> void:
 			gamebreaker_active = 6.0
 			add_trauma(0.70)
 			AudioManager.play_touchdown()
+			AudioManager.trigger_crowd_swell(0.55)
 			_show_callout("GAMEBREAKER ACTIVATED!")
 		elif sig_cooldown <= 0.0:
 			var cd := float(_arch_spec["signature_cooldown"])
@@ -2070,6 +2074,7 @@ func _flip_possession(msg: String) -> void:
 func _register_big_play(default_msg: String) -> void:
 	match_big_plays += 1
 	on_fire_streak += 1
+	AudioManager.trigger_crowd_swell(0.45)
 	if on_fire_streak >= 3 and on_fire_timer <= 0.0:
 		on_fire_timer = 12.0
 		on_fire_streak = 0
@@ -2090,6 +2095,7 @@ func _score_touchdown(for_player: bool) -> void:
 	_spawn_impact_burst(td_pos + Vector3(-5.0, 2.5, 0.0), _arch_spec["color"], 28, true)
 	_spawn_impact_burst(td_pos + Vector3(5.0, 2.5, 0.0), Color8(248, 250, 252), 28, true)
 	AudioManager.play_touchdown()
+	AudioManager.trigger_crowd_swell(0.70)
 	_rumble(0.65, 0.95, 0.36)
 	if for_player and _is_two_pt_attempt:
 		_is_two_pt_attempt = false
