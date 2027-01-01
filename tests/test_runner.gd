@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_callout_colors_and_td_pop",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -278,6 +279,40 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_touchdown")
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
+
+	match_node.queue_free()
+	return true
+
+func test_callout_colors_and_td_pop() -> bool:
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+
+	# Color-coded callout verification across all 3 event tiers
+	assert_eq(match_node._get_callout_color("FIRST DOWN!"), Color8(250, 204, 21), "First down callout is gold")
+	assert_eq(match_node._get_callout_color("HE'S ON FIRE!"), Color8(250, 204, 21), "On Fire callout is gold")
+	assert_eq(match_node._get_callout_color("EVADE!"), Color8(56, 189, 248), "Evade callout is cyan")
+	assert_eq(match_node._get_callout_color("DIVING CATCH!"), Color8(56, 189, 248), "Diving catch callout is cyan")
+	assert_eq(match_node._get_callout_color("BROKEN TACKLE!"), Color8(56, 189, 248), "Broken tackle callout is cyan")
+	assert_eq(match_node._get_callout_color("FUMBLE! LOOSE BALL!"), Color8(248, 113, 113), "Fumble callout is red")
+	assert_eq(match_node._get_callout_color("LATE HIT! NO FLAGS ALLOWED!"), Color8(248, 113, 113), "Late hit callout is red")
+
+	# 1st-down line pulse & Jumbotron border flash on big plays
+	match_node._pulse_first_down()
+	assert_eq(match_node._fd_flash_timer > 0.0, true, "1st-down pulse activates flash timer")
+	assert_eq(match_node._fd_marker.scale.z > 1.5, true, "1st-down pulse scales marker")
+	match_node._jumbotron_flash_timer = 0.0
+	match_node._register_big_play("CAUGHT!")
+	assert_eq(match_node._jumbotron_flash_timer > 0.0, true, "big play flashes Jumbotron border")
+
+	# TD endzone celebration & fireworks particles
+	var before_children: int = match_node.actors_root.get_child_count()
+	var fw_count: int = match_node._spawn_td_fireworks(Vector3(0.0, 0.0, -102.0))
+	assert_eq(fw_count, 4, "TD fireworks spawns 4 particle emitters")
+	assert_eq(match_node.actors_root.get_child_count() >= before_children + 4, true, "fireworks added to actors_root")
+	match_node._celebrating_td = false
+	match_node._score_touchdown(true)
+	assert_eq(match_node._celebrating_td, true, "TD sets celebration state")
 
 	match_node.queue_free()
 	return true
