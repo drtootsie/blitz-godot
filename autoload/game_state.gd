@@ -20,6 +20,7 @@ var total_late_hits: int = 0
 
 # Active Run State
 var is_two_player: bool = false
+var is_practice_mode: bool = false
 var selected_archetype: int = BlitzData.ArchetypeId.SPEEDSTER
 var current_round: int = 0 # 0..3 (round 3 is Boss Final)
 var bracket_teams: Array[int] = []
@@ -79,6 +80,7 @@ func try_unlock_archetype(arch_id: int) -> bool:
 	return true
 
 func start_new_run(archetype_id: int) -> void:
+	is_practice_mode = false
 	selected_archetype = archetype_id
 	current_round = 0
 	active_relics.clear()

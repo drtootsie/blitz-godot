@@ -4,6 +4,7 @@ extends Control
 @onready var quit_button: Button = %QuitButton
 @onready var stats_label: Label = %StatsLabel
 var _versus_button: Button
+var _practice_button: Button
 
 func _ready() -> void:
 	stats_label.text = "TROPHY TOKENS: %d   |   RUNS WON: %d   |   TOTAL TDS: %d" % [
@@ -24,6 +25,15 @@ func _ready() -> void:
 	center_box.add_child(_versus_button)
 	center_box.move_child(_versus_button, play_button.get_index() + 1)
 
+	_practice_button = Button.new()
+	_practice_button.custom_minimum_size = Vector2(360, 52)
+	_practice_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_practice_button.add_theme_font_size_override("font_size", 20)
+	_practice_button.text = "PRACTICE / TUTORIAL"
+	_practice_button.pressed.connect(_on_practice_pressed)
+	center_box.add_child(_practice_button)
+	center_box.move_child(_practice_button, _versus_button.get_index() + 1)
+
 	play_button.grab_focus()
 
 func _on_play_pressed() -> void:
@@ -35,6 +45,13 @@ func _on_versus_pressed() -> void:
 	GameState.is_two_player = true
 	AudioManager.play_ui_confirm()
 	GameState.start_new_run(GameState.selected_archetype)
+	GameState.request_screen("match")
+
+func _on_practice_pressed() -> void:
+	GameState.is_two_player = false
+	AudioManager.play_ui_confirm()
+	GameState.start_new_run(GameState.selected_archetype)
+	GameState.is_practice_mode = true
 	GameState.request_screen("match")
 
 func _on_quit_pressed() -> void:

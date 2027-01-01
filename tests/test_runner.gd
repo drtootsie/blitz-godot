@@ -13,6 +13,7 @@ func _initialize() -> void:
 		"test_match_offense_defense_and_fumble",
 		"test_pass_arc_tackle_knockback_and_stadium",
 		"test_controls_defense_big_hit_and_polish",
+		"test_practice_tutorial_mode",
 	]:
 		if call(t) != true:
 			failed += 1
@@ -279,5 +280,37 @@ func test_controls_defense_big_hit_and_polish() -> bool:
 		audio_mgr.call("play_fumble_stinger")
 		audio_mgr.call("play_turnover_stinger")
 
+	match_node.queue_free()
+	return true
+
+func test_practice_tutorial_mode() -> bool:
+	var gs := root.get_node_or_null("GameState")
+	assert_eq(gs != null, true, "GameState autoload present for practice")
+	var title_packed := load("res://scenes/ui/title_screen.tscn") as PackedScene
+	var title_node := title_packed.instantiate()
+	root.add_child(title_node)
+	assert_eq(title_node._practice_button != null, true, "Title screen has Practice button")
+	title_node._on_practice_pressed()
+	assert_eq(gs.is_practice_mode, true, "Practice button enables GameState.is_practice_mode")
+	title_node.queue_free()
+
+	var packed := load("res://scenes/match/match_scene.tscn") as PackedScene
+	var match_node := packed.instantiate()
+	root.add_child(match_node)
+	assert_eq(match_node._practice_panel.visible, true, "Practice HUD panel visible in practice mode")
+	assert_eq(match_node._practice_step_idx, 0, "Practice starts at step 0 (snap)")
+	match_node._snap_ball()
+	assert_eq(match_node._practice_step_idx, 1, "Snap advances practice to step 1 (pass)")
+	match_node._throw_pass(1)
+	assert_eq(match_node._practice_step_idx, 2, "Pass advances practice to step 2 (spin_hurdle)")
+	match_node._complete_practice_step("spin_hurdle")
+	assert_eq(match_node._practice_step_idx, 3, "Spin/Hurdle advances practice to step 3 (dive_tackle)")
+	assert_eq(match_node.is_player_offense, false, "Dive tackle drill flips to defense")
+	match_node._complete_practice_step("dive_tackle")
+	assert_eq(match_node._practice_step_idx, 4, "Dive tackle advances practice to step 4 (fg_kick)")
+	assert_eq(match_node.is_player_offense and match_node.down == 4, true, "FG drill sets 4th down offense")
+	match_node._start_fg_kick(false)
+	assert_eq(match_node._practice_complete, true, "FG kick completes practice tutorial")
+	gs.is_practice_mode = false
 	match_node.queue_free()
 	return true
