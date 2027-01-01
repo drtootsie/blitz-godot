@@ -21,6 +21,8 @@ var selected_secret_team: int = BlitzData.SecretTeamId.STANDARD
 var runs_won: int = 0
 var total_touchdowns: int = 0
 var total_late_hits: int = 0
+var difficulty: int = BlitzData.DifficultyId.PRO
+var rumble_enabled: bool = true
 var career_high_score: int = 0
 var career_longest_td: int = 0
 var career_most_sacks: int = 0
@@ -55,6 +57,8 @@ func load_meta() -> void:
 	runs_won = int(data.get("runs_won", 0))
 	total_touchdowns = int(data.get("total_touchdowns", 0))
 	total_late_hits = int(data.get("total_late_hits", 0))
+	difficulty = clampi(int(data.get("difficulty", BlitzData.DifficultyId.PRO)), 0, BlitzData.DIFFICULTIES.size() - 1)
+	rumble_enabled = bool(data.get("rumble_enabled", true))
 	career_high_score = int(data.get("career_high_score", 0))
 	career_longest_td = int(data.get("career_longest_td", 0))
 	career_most_sacks = int(data.get("career_most_sacks", 0))
@@ -85,6 +89,8 @@ func save_meta() -> void:
 		"runs_won": runs_won,
 		"total_touchdowns": total_touchdowns,
 		"total_late_hits": total_late_hits,
+		"difficulty": difficulty,
+		"rumble_enabled": rumble_enabled,
 		"career_high_score": career_high_score,
 		"career_longest_td": career_longest_td,
 		"career_most_sacks": career_most_sacks,
@@ -177,6 +183,17 @@ func advance_round(won: bool) -> void:
 
 func is_run_complete() -> bool:
 	return current_round >= TOTAL_ROUNDS
+
+func set_difficulty(diff_id: int) -> void:
+	difficulty = clampi(diff_id, 0, BlitzData.DIFFICULTIES.size() - 1)
+	save_meta()
+
+func set_rumble_enabled(enabled: bool) -> void:
+	rumble_enabled = enabled
+	save_meta()
+
+func get_difficulty_spec() -> Dictionary:
+	return BlitzData.get_difficulty(difficulty)
 
 func is_secret_team_unlocked(team_id: int) -> bool:
 	return team_id in unlocked_secret_teams

@@ -43,6 +43,12 @@ enum CurseId {
 	BLOOD_PACT = 2,
 }
 
+enum DifficultyId {
+	ROOKIE = 0,
+	PRO = 1,
+	BLITZ = 2,
+}
+
 enum SecretTeamId {
 	STANDARD = 0,
 	CYBER_TITANS = 1,
@@ -585,6 +591,17 @@ static func get_defense_play(id: int) -> Dictionary:
 	if id < 0 or id >= DEFENSE_PLAYS.size():
 		return DEFENSE_PLAYS[0]
 	return DEFENSE_PLAYS[id]
+
+const DIFFICULTIES: Array[Dictionary] = [
+	{"id": DifficultyId.ROOKIE, "name": "ROOKIE", "def_speed_mult": 0.85, "rush_mult": 0.85, "desc": "RELAXED PASS RUSH & COVERAGE"},
+	{"id": DifficultyId.PRO, "name": "PRO", "def_speed_mult": 1.00, "rush_mult": 1.00, "desc": "BALANCED ARCADE CHALLENGE"},
+	{"id": DifficultyId.BLITZ, "name": "BLITZ", "def_speed_mult": 1.18, "rush_mult": 1.20, "desc": "RELENTLESS BLITZ & BIG HITS"},
+]
+
+static func get_difficulty(id: int) -> Dictionary:
+	if id < 0 or id >= DIFFICULTIES.size():
+		return DIFFICULTIES[1]
+	return DIFFICULTIES[id]
 
 const SECRET_TEAMS: Array[Dictionary] = [
 	{"id": SecretTeamId.STANDARD, "name": "STANDARD SQUAD", "desc": "ARCHETYPE DEFAULT JERSEY", "color": Color8(148, 163, 184), "speed_bonus": 0.0, "pass_bonus": 0.0, "tackle_bonus": 0.0, "unlock_cost": 0},
