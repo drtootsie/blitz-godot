@@ -4,6 +4,7 @@ extends Node3D
 # X: -27.0 (left sideline) to +27.0 (right sideline)
 # Z: 0.0 (own goal line) to -100.0 (opponent goal line); endzones at +10 and -110.
 const FIELD_HALF_W := 27.0
+const TWO_MINUTE_THRESHOLD := 15.0
 const YARD_SCALE := 0.036 # Converts 2D px/s (~350) to 3D yards/s (~12.6 yds/s -> authentic NFL Blitz/Street pace)
 const RADIUS_SCALE := 0.075 # Preserves 3D tackle & catch collision radii
 const PLAYER_RIG_SCENE := preload("res://scenes/match/player_rig.tscn")
@@ -80,6 +81,12 @@ var phase: Phase = Phase.PRE_SNAP
 var is_player_offense: bool = true
 var quarter: int = 1
 var quarter_clock: float = 35.0
+var clock_stopped: bool = false
+var _two_min_warned_q2: bool = false
+var _two_min_warned_q4: bool = false
+var _urgency_banner: PanelContainer
+var _urgency_label: Label
+var _urgency_flash_timer: float = 0.0
 var player_score: int = 0
 var cpu_score: int = 0
 var down: int = 1
@@ -221,6 +228,7 @@ func _ready() -> void:
 	_build_3d_stadium()
 	_build_ball_and_badges()
 	_build_kick_and_pat_ui()
+	_build_urgency_banner_ui()
 	end_panel.visible = false
 	pause_panel.visible = false
 	end_button.pressed.connect(_on_end_continue)
@@ -307,6 +315,57 @@ func _build_kick_and_pat_ui() -> void:
 	_pat_panel.add_child(pat_box)
 	hud.add_child(_pat_panel)
 
+func _build_urgency_banner_ui() -> void:
+	var hud := get_node("HUD")
+	_urgency_banner = PanelContainer.new()
+	_urgency_banner.visible = false
+	_urgency_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_urgency_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_urgency_banner.offset_left = -220.0
+	_urgency_banner.offset_top = 86.0
+	_urgency_banner.offset_right = 220.0
+	_urgency_banner.offset_bottom = 114.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.45, 0.06, 0.08, 0.90)
+	sb.border_color = Color8(250, 204, 21)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	_urgency_banner.add_theme_stylebox_override("panel", sb)
+	_urgency_label = Label.new()
+	_urgency_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_urgency_label.add_theme_font_size_override("font_size", 14)
+	_urgency_label.add_theme_color_override("font_color", Color8(250, 204, 21))
+	_urgency_label.text = "2-MIN DRILL • HURRY UP!"
+	_urgency_banner.add_child(_urgency_label)
+	hud.add_child(_urgency_banner)
+
+func is_two_minute_drill() -> bool:
+	return (quarter == 2 or quarter == 4 or quarter >= 5) and quarter_clock <= TWO_MINUTE_THRESHOLD
+
+func _trigger_two_minute_warning() -> void:
+	clock_stopped = true
+	_urgency_flash_timer = 2.5
+	_flash_jumbotron(Color8(248, 113, 113))
+	AudioManager.play_whistle()
+	_show_callout("2-MINUTE WARNING!")
+
+func _handle_out_of_bounds(pos: Vector3) -> void:
+	clock_stopped = true
+	var new_yard := maxf(5.0, _z_to_yard(pos.z))
+	los_yard = new_yard
+	AudioManager.play_whistle()
+	if los_yard >= first_down_yard:
+		down = 1
+		first_down_yard = minf(100.0, los_yard + BlitzData.FIRST_DOWN_YARDS)
+		_pulse_first_down()
+		_end_play("OUT OF BOUNDS! FIRST DOWN!")
+	else:
+		down += 1
+		if down > 4:
+			_flip_possession("OUT OF BOUNDS! TURNOVER ON DOWNS!")
+		else:
+			_end_play("OUT OF BOUNDS! CLOCK STOPPED!")
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("action_pause") and phase != Phase.MATCH_OVER:
 		_toggle_pause()
@@ -381,7 +440,10 @@ func _step_fg_kick(delta: float) -> void:
 			AudioManager.play_crowd_roar()
 			_flash_jumbotron(Color8(250, 204, 21))
 			_rumble(0.6, 0.9, 0.28)
-			_flip_possession("PAT GOOD! +1 PT" if _fg_is_pat else "FIELD GOAL GOOD! +3 PTS")
+			if quarter >= 5:
+				_finish_match()
+			else:
+				_flip_possession("PAT GOOD! +1 PT" if _fg_is_pat else "FIELD GOAL GOOD! +3 PTS")
 		else:
 			AudioManager.play_whistle()
 			_flip_possession("NO GOOD! WIDE!" if los_yard >= 38.0 else "FIELD GOAL SHORT! TURNOVER!")
@@ -946,6 +1008,7 @@ func _snap_ball() -> void:
 	if phase != Phase.PRE_SNAP:
 		return
 	phase = Phase.LIVE_PLAY
+	clock_stopped = false
 	playbook_panel.visible = false
 	if _route_preview_mesh != null:
 		_route_preview_mesh.visible = false
@@ -955,6 +1018,8 @@ func _snap_ball() -> void:
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
+	if _urgency_flash_timer > 0.0:
+		_urgency_flash_timer = maxf(0.0, _urgency_flash_timer - delta)
 	if sig_cooldown > 0.0:
 		sig_cooldown = maxf(0.0, sig_cooldown - delta)
 	if sig_timer > 0.0:
@@ -1234,6 +1299,12 @@ func _step_live_play(delta: float) -> void:
 		_advance_quarter()
 		if phase == Phase.MATCH_OVER:
 			return
+	elif quarter == 2 and not _two_min_warned_q2 and quarter_clock <= TWO_MINUTE_THRESHOLD:
+		_two_min_warned_q2 = true
+		_trigger_two_minute_warning()
+	elif quarter == 4 and not _two_min_warned_q4 and quarter_clock <= TWO_MINUTE_THRESHOLD:
+		_two_min_warned_q4 = true
+		_trigger_two_minute_warning()
 
 	var move_2d := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var move_3d := _get_camera_move_3d(move_2d)
@@ -1359,9 +1430,14 @@ func _step_player_offense(delta: float, move_3d: Vector3, using_turbo: bool) -> 
 		if absf(pos.x) >= FIELD_HALF_W - 1.2:
 			if GameState.has_relic(BlitzData.RelicId.BUMPER_WALLS):
 				pos.z -= 1.8
-			if GameState.active_halftime_chaos == BlitzData.HalftimeChaosId.BUMPER_TURF:
+			elif GameState.active_halftime_chaos == BlitzData.HalftimeChaosId.BUMPER_TURF:
 				pos.x = clampf(pos.x + (-3.0 if pos.x > 0 else 3.0), -FIELD_HALF_W + 1.5, FIELD_HALF_W - 1.5)
 				_blast_group(defense, pos, 9.0)
+			elif is_two_minute_drill() and absf(pos.x) >= FIELD_HALF_W - 1.05:
+				carrier["pos"] = pos
+				ball["pos"] = pos + Vector3(0, 1.3, 0)
+				_handle_out_of_bounds(pos)
+				return
 		carrier["vel"] = step_vel
 		carrier["pos"] = pos
 		ball["pos"] = pos + Vector3(0, 1.3, 0)
@@ -1781,7 +1857,8 @@ func _step_ball_flight_and_fumble(delta: float) -> void:
 		else:
 			on_fire_streak = 0
 			ball["in_air"] = false
-			_end_play("INCOMPLETE!")
+			clock_stopped = true
+			_end_play("INCOMPLETE! CLOCK STOPPED!")
 			return
 	ball["pos"] = bpos
 	ball["vel"] = bvel
@@ -1837,6 +1914,8 @@ func _step_ball_flight_and_fumble(delta: float) -> void:
 					_flip_possession("INTERCEPTED!")
 				else:
 					on_fire_streak = 0
+					ball["in_air"] = false
+					clock_stopped = true
 					_spawn_impact_burst(b_flat, Color8(250, 204, 21), 18, false)
 					AudioManager.play_swat()
 					_end_play("PASS DEFLECTED! INCOMPLETE!")
@@ -2162,8 +2241,9 @@ func _advance_quarter() -> void:
 		_show_callout("4TH QUARTER! CRUNCH TIME!")
 	elif quarter > 4:
 		if player_score == cpu_score:
-			quarter = 5
+			quarter = maxi(5, quarter)
 			quarter_clock = 35.0
+			clock_stopped = true
 			_flash_jumbotron(Color8(250, 204, 21))
 			AudioManager.play_crowd_roar()
 			_show_callout("OVERTIME! NEXT SCORE WINS!")
@@ -2448,15 +2528,27 @@ func _sync_visuals(delta: float) -> void:
 func _update_hud() -> void:
 	var poss_tag := "OFFENSE" if is_player_offense else "DEFENSE"
 	var q_tag := "OT" if quarter >= 5 else ("Q%d" % mini(quarter, 4))
-	score_label.text = "%s %d  -  %d %s   |   %s %02ds  [%s]" % [
+	var stop_tag := " [STOP]" if clock_stopped else ""
+	score_label.text = "%s %d  -  %d %s   |   %s %02ds%s  [%s]" % [
 		_arch_spec["name"],
 		player_score,
 		cpu_score,
 		_opp_spec["name"],
 		q_tag,
 		ceili(maxf(0.0, quarter_clock)),
+		stop_tag,
 		poss_tag,
 	]
+	if _urgency_banner != null and _urgency_label != null:
+		var show_urg := is_two_minute_drill() or quarter >= 5 or _urgency_flash_timer > 0.0
+		_urgency_banner.visible = show_urg
+		if show_urg:
+			if quarter >= 5:
+				_urgency_label.text = "SUDDEN DEATH OT • NEXT SCORE WINS!"
+			elif clock_stopped:
+				_urgency_label.text = "2-MIN DRILL • CLOCK STOPPED!"
+			else:
+				_urgency_label.text = "2-MIN DRILL • HURRY UP!"
 	var to_go := maxi(1, roundi(first_down_yard - los_yard))
 	var fg_hint := "  |  [X] FG (+3)" if (phase == Phase.PRE_SNAP and is_player_offense and down == 4 and los_yard >= 40.0) else ""
 	down_label.text = "DOWN %d  •  %d YDS TO GO  •  BALL ON %d%s" % [down, to_go, roundi(los_yard), fg_hint]
